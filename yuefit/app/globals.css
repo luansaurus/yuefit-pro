@@ -1,0 +1,308 @@
+@import "tailwindcss";
+
+@theme {
+  --color-background: var(--theme-bg);
+  --color-surface: var(--theme-surface);
+  --color-surface-hover: var(--theme-surface-hover);
+  --color-text-primary: #fafafa;
+  --color-text-secondary: #94a3b8;
+  --color-border: rgba(255, 255, 255, 0.08);
+
+  --color-accent: var(--theme-accent);
+  --color-accent-hover: var(--theme-accent-hover);
+  --color-accent-foreground: #030407;
+
+  --color-secondary: var(--theme-secondary);
+  --color-secondary-hover: var(--theme-secondary-hover);
+
+  --font-sans: var(--font-sans), sans-serif;
+  --font-heading: var(--font-heading), sans-serif;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-background);
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* 1. Cyber Volt (Padrão) */
+  :root,
+  [data-theme="cyber-volt"],
+  [data-theme="neon-green"] {
+    --theme-bg: #030407;
+    --theme-surface: #0b0e17;
+    --theme-surface-hover: #121726;
+    --theme-accent: #d4ff24;
+    --theme-accent-hover: #c3f010;
+    --theme-accent-rgb: 212, 255, 36;
+    --theme-secondary: #1558c9;
+    --theme-secondary-hover: #1d64dc;
+    --theme-secondary-rgb: 21, 88, 201;
+  }
+
+  /* 2. Ultraviolet */
+  [data-theme="ultraviolet"] {
+    --theme-bg: #06040a;
+    --theme-surface: #110c1c;
+    --theme-surface-hover: #1a122b;
+    --theme-accent: #e2ff3b;
+    --theme-accent-hover: #d1f020;
+    --theme-accent-rgb: 226, 255, 59;
+    --theme-secondary: #6d28d9;
+    --theme-secondary-hover: #7c3aed;
+    --theme-secondary-rgb: 109, 40, 217;
+  }
+
+  /* 3. Crimson Pulse */
+  [data-theme="crimson-pulse"] {
+    --theme-bg: #070405;
+    --theme-surface: #140b0e;
+    --theme-surface-hover: #211217;
+    --theme-accent: #ff6b35;
+    --theme-accent-hover: #f25720;
+    --theme-accent-rgb: 255, 107, 53;
+    --theme-secondary: #be123c;
+    --theme-secondary-hover: #e11d48;
+    --theme-secondary-rgb: 190, 18, 60;
+  }
+
+  /* 4. Oceanic Mint */
+  [data-theme="oceanic-mint"] {
+    --theme-bg: #030709;
+    --theme-surface: #0a1419;
+    --theme-surface-hover: #112129;
+    --theme-accent: #2ef2b6;
+    --theme-accent-hover: #1ae0a4;
+    --theme-accent-rgb: 46, 242, 182;
+    --theme-secondary: #0284c7;
+    --theme-secondary-hover: #0ea5e9;
+    --theme-secondary-rgb: 2, 132, 199;
+  }
+
+  /* 5. Stealth Gold */
+  [data-theme="stealth-gold"] {
+    --theme-bg: #060606;
+    --theme-surface: #121214;
+    --theme-surface-hover: #1c1c20;
+    --theme-accent: #f5c451;
+    --theme-accent-hover: #e5b23a;
+    --theme-accent-rgb: 245, 196, 81;
+    --theme-secondary: #3f3f46;
+    --theme-secondary-hover: #52525b;
+    --theme-secondary-rgb: 63, 63, 70;
+  }
+
+  /* 6. Toxic Emerald */
+  [data-theme="toxic-emerald"] {
+    --theme-bg: #030806;
+    --theme-surface: #091712;
+    --theme-surface-hover: #10241d;
+    --theme-accent: #a3e635;
+    --theme-accent-hover: #84cc16;
+    --theme-accent-rgb: 163, 230, 53;
+    --theme-secondary: #047857;
+    --theme-secondary-hover: #059669;
+    --theme-secondary-rgb: 4, 120, 87;
+  }
+
+  /* 7. Hyper Magenta */
+  [data-theme="hyper-magenta"] {
+    --theme-bg: #080308;
+    --theme-surface: #170917;
+    --theme-surface-hover: #240e24;
+    --theme-accent: #ff2e93;
+    --theme-accent-hover: #ec1c80;
+    --theme-accent-rgb: 255, 46, 147;
+    --theme-secondary: #9d174d;
+    --theme-secondary-hover: #be185d;
+    --theme-secondary-rgb: 157, 23, 77;
+  }
+
+  /* 8. Arctic Frost */
+  [data-theme="arctic-frost"] {
+    --theme-bg: #03060a;
+    --theme-surface: #09121f;
+    --theme-surface-hover: #101d30;
+    --theme-accent: #38bdf8;
+    --theme-accent-hover: #0ea5e9;
+    --theme-accent-rgb: 56, 189, 248;
+    --theme-secondary: #1e40af;
+    --theme-secondary-hover: #1d4ed8;
+    --theme-secondary-rgb: 30, 64, 175;
+  }
+
+  /* 9. Volcanic Amber */
+  [data-theme="volcanic-amber"] {
+    --theme-bg: #080503;
+    --theme-surface: #170e08;
+    --theme-surface-hover: #24160d;
+    --theme-accent: #facc15;
+    --theme-accent-hover: #eab308;
+    --theme-accent-rgb: 250, 204, 21;
+    --theme-secondary: #9a3412;
+    --theme-secondary-hover: #c2410c;
+    --theme-secondary-rgb: 154, 52, 18;
+  }
+
+  /* 10. Solar Indigo */
+  [data-theme="solar-indigo"] {
+    --theme-bg: #04050c;
+    --theme-surface: #0c0f24;
+    --theme-surface-hover: #141938;
+    --theme-accent: #bef264;
+    --theme-accent-hover: #a3e635;
+    --theme-accent-rgb: 190, 242, 100;
+    --theme-secondary: #3730a3;
+    --theme-secondary-hover: #4338ca;
+    --theme-secondary-rgb: 55, 48, 163;
+  }
+
+  /* 11. Plasma Coral */
+  [data-theme="plasma-coral"] {
+    --theme-bg: #080405;
+    --theme-surface: #170a0e;
+    --theme-surface-hover: #241016;
+    --theme-accent: #fb7185;
+    --theme-accent-hover: #f43f5e;
+    --theme-accent-rgb: 251, 113, 133;
+    --theme-secondary: #9f1239;
+    --theme-secondary-hover: #be123c;
+    --theme-secondary-rgb: 159, 18, 57;
+  }
+
+  /* 12. Matrix Cobalt */
+  [data-theme="matrix-cobalt"] {
+    --theme-bg: #030608;
+    --theme-surface: #09121a;
+    --theme-surface-hover: #0f1d29;
+    --theme-accent: #4ade80;
+    --theme-accent-hover: #22c55e;
+    --theme-accent-rgb: 74, 222, 128;
+    --theme-secondary: #1d4ed8;
+    --theme-secondary-hover: #2563eb;
+    --theme-secondary-rgb: 29, 78, 216;
+  }
+
+  /* 13. Royal Lime */
+  [data-theme="royal-lime"] {
+    --theme-bg: #06040b;
+    --theme-surface: #120b21;
+    --theme-surface-hover: #1c1133;
+    --theme-accent: #a3e635;
+    --theme-accent-hover: #84cc16;
+    --theme-accent-rgb: 163, 230, 53;
+    --theme-secondary: #5b21b6;
+    --theme-secondary-hover: #6d28d9;
+    --theme-secondary-rgb: 91, 33, 182;
+  }
+
+  /* 14. Copper Cyan */
+  [data-theme="copper-cyan"] {
+    --theme-bg: #070504;
+    --theme-surface: #160e0a;
+    --theme-surface-hover: #241710;
+    --theme-accent: #22d3ee;
+    --theme-accent-hover: #06b6d4;
+    --theme-accent-rgb: 34, 211, 238;
+    --theme-secondary: #7c2d12;
+    --theme-secondary-hover: #9a3412;
+    --theme-secondary-rgb: 124, 45, 18;
+  }
+
+  /* 15. Midnight Rose */
+  [data-theme="midnight-rose"] {
+    --theme-bg: #080306;
+    --theme-surface: #170911;
+    --theme-surface-hover: #240e1a;
+    --theme-accent: #f472b6;
+    --theme-accent-hover: #ec4899;
+    --theme-accent-rgb: 244, 114, 182;
+    --theme-secondary: #831843;
+    --theme-secondary-hover: #9d174d;
+    --theme-secondary-rgb: 131, 24, 67;
+  }
+  /* Tipografia dramática para displays e métricas */
+  .font-display-dramatic {
+    font-family: var(--font-heading), sans-serif;
+    font-weight: 700;
+    letter-spacing: -0.045em;
+    line-height: 0.96;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .metric-numeral {
+    font-family: var(--font-heading), sans-serif;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* =========================================
+   Classes Customizadas
+   ========================================= */
+
+.glass {
+  background-color: color-mix(in srgb, var(--theme-surface) 88%, transparent);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 32px -12px rgba(0, 0, 0, 0.7);
+}
+
+.glass-card {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--theme-surface-hover) 90%, transparent),
+    color-mix(in srgb, var(--theme-surface) 95%, transparent)
+  );
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.text-gradient {
+  background-image: linear-gradient(to right, #ffffff, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.6));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.shadow-neon {
+  box-shadow: 0 0 24px -6px rgba(var(--theme-accent-rgb), 0.45),
+              0 0 48px -12px rgba(var(--theme-accent-rgb), 0.2);
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-in-up {
+  animation: fadeInUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.delay-100 { animation-delay: 80ms; }
+.delay-200 { animation-delay: 160ms; }
+.delay-300 { animation-delay: 240ms; }
+
+@keyframes timer-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-2.5px) rotate(-0.5deg); }
+  40% { transform: translateX(2.5px) rotate(0.5deg); }
+  60% { transform: translateX(-2px); }
+  80% { transform: translateX(2px); }
+}
+
+.animate-timer-shake {
+  animation: timer-shake 0.35s ease-in-out infinite;
+}
