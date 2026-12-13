@@ -19,6 +19,7 @@ import {
   StickyNote,
   Trash2,
   TrendingUp,
+  Wallet,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useToast } from '@/contexts/ToastContext'
@@ -27,6 +28,8 @@ import UserAvatar from '@/components/UserAvatar'
 import WorkoutCalendar, { type CalendarSession } from '@/components/WorkoutCalendar'
 import WeightChart from '@/components/WeightChart'
 import AddAssessmentButton, { type AssessmentRow } from './AddAssessmentButton'
+import StudentFinancialTab, { type InvoiceRow } from './StudentFinancialTab'
+import StudentContractsSection, { type ContractRow } from './StudentContractsSection'
 
 type StudentInfo = {
   id: string
@@ -70,29 +73,37 @@ export type RoutineWithWorkouts = {
   workouts: WorkoutRow[]
 }
 
-type TabId = 'workouts' | 'frequency' | 'evolution'
+type TabId = 'workouts' | 'frequency' | 'evolution' | 'financial'
 
 const TABS: { id: TabId; label: string; icon: typeof Dumbbell }[] = [
   { id: 'workouts', label: 'Treinos', icon: Dumbbell },
   { id: 'frequency', label: 'Frequência', icon: CalendarDays },
   { id: 'evolution', label: 'Evolução', icon: TrendingUp },
+  { id: 'financial', label: 'Financeiro', icon: Wallet },
 ]
 
 export default function StudentDetailView({
+  gymId,
   gymSlug,
+  gymName,
   trainerId,
   student,
   initialRoutines,
   initialAssessments = [],
+  initialInvoices = [],
+  initialContracts = [],
   sessions,
   chartData,
 }: {
   gymId?: string
   gymSlug: string
+  gymName?: string
   trainerId?: string
   student: StudentInfo
   initialRoutines: RoutineWithWorkouts[]
   initialAssessments?: AssessmentRow[]
+  initialInvoices?: InvoiceRow[]
+  initialContracts?: ContractRow[]
   sessions: CalendarSession[]
   chartData: { date: string; weight: number }[]
 }) {
@@ -274,7 +285,7 @@ export default function StudentDetailView({
         <div
           role="tablist"
           aria-label="Seções do aluno"
-          className="grid grid-cols-3 gap-1.5 p-1.5 rounded-full bg-surface border border-border"
+          className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-3xl sm:rounded-full bg-surface border border-border"
         >
           {TABS.map((tab) => {
             const Icon = tab.icon
@@ -623,6 +634,31 @@ export default function StudentDetailView({
                 </div>
               </div>
             )}
+          </div>
+        )}
+
+        {/* ABA 4: FINANCEIRO */}
+        {activeTab === 'financial' && (
+          <div className="space-y-5">
+            <StudentFinancialTab
+              gymId={gymId}
+              trainerId={trainerId}
+              studentId={student.id}
+              studentName={student.name}
+              studentPhone={student.phone}
+              initialInvoices={initialInvoices}
+            />
+            <StudentContractsSection
+              gymId={gymId}
+              gymSlug={gymSlug}
+              gymName={gymName}
+              trainerId={trainerId}
+              studentId={student.id}
+              studentName={student.name}
+              studentEmail={student.email}
+              studentPhone={student.phone}
+              initialContracts={initialContracts}
+            />
           </div>
         )}
       </main>

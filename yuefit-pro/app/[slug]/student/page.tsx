@@ -1,6 +1,6 @@
 import { connection } from 'next/server'
 import Link from 'next/link'
-import { Activity, Plus, Sparkles } from 'lucide-react'
+import { Activity, ArrowUpRight, Plus, Sparkles, Wallet } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { getUserProfile } from '@/lib/data/users'
 import { getActiveRoutine } from '@/lib/data/routines'
@@ -68,6 +68,20 @@ export default async function Dashboard({
   const targetHref = hasOngoingWorkout
     ? `/${slug}/student/workout/${ongoingSession.workout_id}`
     : `/${slug}/student/workout/start`
+
+    const [{ count: pendingInvoicesCount }, { count: pendingContractsCount }] =
+    await Promise.all([
+      supabase
+        .from('invoices')
+        .select('id', { count: 'exact', head: true })
+        .eq('student_id', user.id)
+        .eq('status', 'pending'),
+      supabase
+        .from('student_contracts')
+        .select('id', { count: 'exact', head: true })
+        .eq('student_id', user.id)
+        .eq('status', 'pending_signature'),
+    ])
 
   // Agrupa sessões concluídas por dia (YYYY-MM-DD)
   const sessionsByDay = new Map<string, WeekSessionItem[]>()
@@ -188,6 +202,37 @@ export default async function Dashboard({
                 workoutsInRoutine={workoutsInRoutine}
                 totalSessions={validSessions.length}
               />
+              <Link
+  href={`/${slug}/student/financial`}
+  className="mt-5 p-4 rounded-3xl bg-surface border border-border hover:border-accent/50 transition-all flex items-center justify-between gap-3 group"
+>
+  <div className="flex items-center gap-3.5 min-w-0">
+    <div className="w-10 h-10 rounded-2xl bg-accent/15 text-accent flex items-center justify-center shrink-0">
+      <Wallet className="w-5 h-5" />
+    </div>
+    <div className="min-w-0">
+      <p className="text-sm font-heading font-bold text-text-primary">
+        Financeiro &amp; Contratos
+      </p>
+      <p className="text-xs text-text-secondary truncate mt-0.5">
+        {pendingContractsCount
+          ? `${pendingContractsCount} contrato(s) aguardando assinatura`
+          : pendingInvoicesCount
+            ? `${pendingInvoicesCount} mensalidade(s) em aberto`
+            : 'Consulte suas mensalidades e contratos'}
+      </p>
+    </div>
+  </div>
+
+  <div className="flex items-center gap-2 shrink-0">
+    {((pendingContractsCount || 0) + (pendingInvoicesCount || 0)) > 0 && (
+      <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 text-[10px] font-bold">
+        {(pendingContractsCount || 0) + (pendingInvoicesCount || 0)}
+      </span>
+    )}
+    <ArrowUpRight className="w-4 h-4 text-text-secondary group-hover:text-accent transition-colors" />
+  </div>
+</Link>
             </div>
           ) : (
             <div className="text-center py-16 px-6 rounded-[2rem] bg-surface border border-border animate-fade-in-up delay-100">

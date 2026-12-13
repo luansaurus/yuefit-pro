@@ -4,6 +4,8 @@ import { createClient } from '@/lib/supabase/server'
 import { getGymBySlug, getCurrentGymMembership } from '@/lib/data/gym'
 import StudentDetailView, { type RoutineWithWorkouts } from '@/components/trainer/StudentDetailView'
 import type { AssessmentRow } from '@/components/trainer/AddAssessmentButton'
+import type { InvoiceRow } from '@/components/trainer/StudentFinancialTab'
+import type { ContractRow } from '@/components/trainer/StudentContractsSection'
 import type { CalendarSession } from '@/components/WorkoutCalendar'
 
 export const instant = false
@@ -42,6 +44,8 @@ export default async function TrainerStudentDetailPage({
     { data: latestMeasurement },
     { data: allMeasurements },
     { data: rawSessions },
+    { data: invoices },
+    { data: contracts },
   ] = await Promise.all([
     supabase
       .from('users')
@@ -86,6 +90,16 @@ export default async function TrainerStudentDetailPage({
       .not('completed_at', 'is', null)
       .order('completed_at', { ascending: false })
       .limit(120),
+    supabase
+      .from('invoices')
+      .select('id, title, amount, due_date, status, payment_method, paid_at, notes, created_at')
+      .eq('student_id', studentId)
+      .order('due_date', { ascending: false }),
+    supabase
+      .from('student_contracts')
+      .select('id, title, content, status, signature_data_url, signed_at, content_hash, created_at')
+      .eq('student_id', studentId)
+      .order('created_at', { ascending: false }),
   ])
 
   if (!studentUser) notFound()
@@ -115,6 +129,7 @@ export default async function TrainerStudentDetailPage({
     <StudentDetailView
       gymId={gym.id}
       gymSlug={gym.slug}
+      gymName={gym.name}
       trainerId={user.id}
       student={{
         id: studentUser.id,
@@ -132,6 +147,8 @@ export default async function TrainerStudentDetailPage({
       }}
       initialRoutines={(routines as unknown as RoutineWithWorkouts[]) || []}
       initialAssessments={(allMeasurements as unknown as AssessmentRow[]) || []}
+      initialInvoices={(invoices as unknown as InvoiceRow[]) || []}
+      initialContracts={(contracts as unknown as ContractRow[]) || []}
       sessions={sessions}
       chartData={chartData}
     />
