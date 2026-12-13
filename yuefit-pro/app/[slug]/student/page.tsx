@@ -32,8 +32,13 @@ function toDateKey(date: Date) {
   return `${y}-${m}-${d}`
 }
 
-export default async function Dashboard() {
+export default async function Dashboard({
+  params,
+}: {
+  params: Promise<{ slug: string }>
+}) {
   await connection()
+  const { slug } = await params
   const supabase = await createClient()
 
   const {
@@ -61,8 +66,8 @@ export default async function Dashboard() {
   const ongoingSession = await getOngoingSession(supabase, user.id)
   const hasOngoingWorkout = !!ongoingSession
   const targetHref = hasOngoingWorkout
-    ? `/workout/${ongoingSession.workout_id}`
-    : '/workout/start'
+    ? `/${slug}/student/workout/${ongoingSession.workout_id}`
+    : `/${slug}/student/workout/start`
 
   // Agrupa sessões concluídas por dia (YYYY-MM-DD)
   const sessionsByDay = new Map<string, WeekSessionItem[]>()
@@ -142,7 +147,7 @@ export default async function Dashboard() {
         <main className="max-w-xl mx-auto px-5 mt-6">
           <div className="mb-5 flex items-center gap-3.5 animate-fade-in-up">
             <Link
-              href="/profile"
+              href={`/${slug}/student/profile`}
               aria-label="Abrir perfil"
               className="shrink-0 rounded-full focus:outline-none focus:ring-2 focus:ring-accent"
             >
@@ -176,7 +181,7 @@ export default async function Dashboard() {
               <DashboardInteractiveSection
                 weekDays={weekDays}
                 suggestedWorkoutsByDay={suggestedWorkoutsByDay}
-                allWorkoutsHref="/workout/start"
+                allWorkoutsHref={`/${slug}/student/workout/start`}
                 weeklyCompleted={weeklyCompleted}
                 weeklyGoal={weeklyGoal}
                 weeklyBars={weeklyBars}
@@ -197,14 +202,14 @@ export default async function Dashboard() {
               </p>
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
                 <Link
-                  href="/routines/new"
+                  href={`/${slug}/student/routines/new`}
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-accent text-[#030407] px-6 py-3.5 rounded-full font-black text-sm hover:brightness-110 transition-all shadow-neon"
                 >
                   <Plus className="w-4 h-4" />
                   Criar Ficha
                 </Link>
                 <Link
-                  href="/workout/free"
+                  href={`/${slug}/student/workout/free`}
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-surface-hover border border-border text-text-primary px-6 py-3.5 rounded-full font-bold text-sm hover:border-secondary/60 transition-all"
                 >
                   <Sparkles className="w-4 h-4 text-accent" />

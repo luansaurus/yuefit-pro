@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { ArrowUpRight, Dumbbell, Flame, History } from 'lucide-react'
 import DayInspectorPanel from '@/components/dashboard/DayInspectorPanel'
 import type { WeekDay } from '@/components/dashboard/WeekStrip'
+import { useOptionalGym } from '@/contexts/GymContext'
 
 type WeeklyBar = {
   label: string
@@ -35,6 +36,11 @@ export default function DashboardBento({
   suggestedWorkoutsByDay,
   allWorkoutsHref,
 }: DashboardBentoProps) {
+  const gymCtx = useOptionalGym()
+
+  const routinesHref = gymCtx ? gymCtx.gymPath('/student/routines') : '/routines'
+  const historyHref = gymCtx ? gymCtx.gymPath('/student/history') : '/history'
+
   const safeGoal = Math.max(weeklyGoal, 1)
   const progress = Math.min(weeklyCompleted / safeGoal, 1)
   const radius = 28
@@ -136,7 +142,7 @@ export default function DashboardBento({
 
       {/* Widget 3: Fichas */}
       <Link
-        href="/routines"
+        href={routinesHref}
         className="rounded-3xl bg-surface border border-border p-4 hover:border-secondary/60 transition-all group flex flex-col justify-between"
       >
         <div className="flex items-center justify-between mb-3">
@@ -153,7 +159,7 @@ export default function DashboardBento({
 
       {/* Widget 4: Histórico Total */}
       <Link
-        href="/history"
+        href={historyHref}
         className="rounded-3xl bg-surface border border-border p-4 hover:border-accent/50 transition-all group flex flex-col justify-between"
       >
         <div className="flex items-center justify-between mb-3">

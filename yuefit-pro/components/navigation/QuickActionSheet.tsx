@@ -3,6 +3,7 @@
 import { useEffect } from 'react'
 import Link from 'next/link'
 import { ArrowUpRight, Dumbbell, FolderPlus, Scale, X } from 'lucide-react'
+import { useOptionalGym } from '@/contexts/GymContext'
 
 type QuickActionSheetProps = {
   isOpen: boolean
@@ -10,28 +11,30 @@ type QuickActionSheetProps = {
   onOpenWeightModal: () => void
 }
 
-const LINK_ACTIONS = [
-  {
-    href: '/workout/free',
-    title: 'Treino Livre',
-    description: 'Registrar sessão avulsa sem ficha',
-    icon: Dumbbell,
-    iconBg: 'bg-accent text-[#030407]',
-  },
-  {
-    href: '/routines/new',
-    title: 'Nova Ficha',
-    description: 'Criar manualmente ou importar com IA',
-    icon: FolderPlus,
-    iconBg: 'bg-secondary text-white',
-  },
-]
-
 export default function QuickActionSheet({
   isOpen,
   onClose,
   onOpenWeightModal,
 }: QuickActionSheetProps) {
+  const gymCtx = useOptionalGym()
+
+  const linkActions = [
+    {
+      href: gymCtx ? gymCtx.gymPath('/student/workout/free') : '/workout/free',
+      title: 'Treino Livre',
+      description: 'Registrar sessão avulsa sem ficha',
+      icon: Dumbbell,
+      iconBg: 'bg-accent text-[#030407]',
+    },
+    {
+      href: gymCtx ? gymCtx.gymPath('/student/routines/new') : '/routines/new',
+      title: 'Nova Ficha',
+      description: 'Criar manualmente ou importar com IA',
+      icon: FolderPlus,
+      iconBg: 'bg-secondary text-white',
+    },
+  ]
+
   useEffect(() => {
     if (!isOpen) return
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -69,7 +72,7 @@ export default function QuickActionSheet({
           </button>
         </div>
 
-        {LINK_ACTIONS.map((action) => {
+        {linkActions.map((action) => {
           const Icon = action.icon
           return (
             <Link

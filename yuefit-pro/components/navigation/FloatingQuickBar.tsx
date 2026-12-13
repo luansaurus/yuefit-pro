@@ -21,7 +21,7 @@ export default function FloatingQuickBar({
   const shouldHide =
     pathname.startsWith('/login') ||
     (pathname.startsWith('/workout/') && pathname !== '/workout/start') ||
-    pathname === '/routines/new' ||
+    pathname.endsWith('/routines/new') ||
     pathname.endsWith('/edit')
 
   if (shouldHide) return null
