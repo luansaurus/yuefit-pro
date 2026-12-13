@@ -11,7 +11,19 @@ export type DbExercise = {
   muscle_group: string | null
 }
 
-export function useRoutineForm(routineId?: string) {
+type UseRoutineFormOptions = {
+  routineId?: string
+  targetUserId?: string
+  gymId?: string
+  redirectTo?: string
+}
+
+export function useRoutineForm(options?: string | UseRoutineFormOptions) {
+  const opts: UseRoutineFormOptions =
+    typeof options === 'string' ? { routineId: options } : options || {}
+
+  const { routineId, targetUserId, gymId, redirectTo = '/routines' } = opts
+
   const router = useRouter()
   const isEditing = !!routineId
   const supabase = createClient()
@@ -51,7 +63,7 @@ export function useRoutineForm(routineId?: string) {
 
         if (error || !data) {
           toast.error('Erro ao carregar ficha.')
-          router.push('/routines')
+          router.push(redirectTo)
           return
         }
 
@@ -68,11 +80,11 @@ export function useRoutineForm(routineId?: string) {
             name: w.name,
             targetDays: w.target_days || [],
             isDuo: !!w.is_duo,
-            exercises: w.workout_exercises
+            exercises: (w.workout_exercises || [])
               .sort((a: any, b: any) => a.sort_order - b.sort_order)
               .map((we: any) => ({
                 id: crypto.randomUUID(),
-                name: we.exercises.name,
+                name: we.exercises?.name || '',
                 sets: we.target_sets.toString(),
                 reps: we.target_reps,
                 technique: we.technique || 'Padrão',
@@ -108,7 +120,7 @@ export function useRoutineForm(routineId?: string) {
     }
 
     loadData()
-  }, [routineId, isEditing, supabase, router])
+  }, [routineId, isEditing, supabase, router, redirectTo])
 
   const applyImportedRoutine = (name: string, importedWorkouts: WorkoutInput[]) => {
     setRoutineName(name)
@@ -260,15 +272,26 @@ export function useRoutineForm(routineId?: string) {
         })),
       }))
 
-      const { error } = await supabase.rpc('save_routine', {
-        p_routine_id: (isEditing && routineId ? routineId : null) as unknown as string,
-        p_name: routineName,
-        p_workouts: payload,
-      })
+      if (targetUserId && gymId) {
+        const { error } = await supabase.rpc('save_routine_for_student', {
+          p_routine_id: (isEditing && routineId ? routineId : null) as unknown as string,
+          p_target_user_id: targetUserId,
+          p_gym_id: gymId,
+          p_name: routineName,
+          p_workouts: payload,
+        })
+        if (error) throw error
+      } else {
+        const { error } = await supabase.rpc('save_routine', {
+          p_routine_id: (isEditing && routineId ? routineId : null) as unknown as string,
+          p_name: routineName,
+          p_workouts: payload,
+        })
+        if (error) throw error
+      }
 
-      if (error) throw error
-
-      router.push('/routines')
+      toast.success(isEditing ? 'Ficha atualizada!' : 'Ficha salva com sucesso!')
+      router.push(redirectTo)
       router.refresh()
     } catch (error: any) {
       toast.error('Erro ao salvar: ' + error.message)

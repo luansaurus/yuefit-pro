@@ -6,23 +6,27 @@ import {
   Activity,
   ArrowLeft,
   CalendarDays,
+  ChevronDown,
+  ChevronUp,
   Dumbbell,
-  FolderPlus,
   Loader2,
   MessageCircle,
+  Pencil,
   Percent,
-  Plus,
   Ruler,
   Scale,
+  Sparkles,
+  StickyNote,
   Trash2,
   TrendingUp,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useToast } from '@/contexts/ToastContext'
+import { WEEK_DAYS_SHORT } from '@/lib/constants'
 import UserAvatar from '@/components/UserAvatar'
 import WorkoutCalendar, { type CalendarSession } from '@/components/WorkoutCalendar'
 import WeightChart from '@/components/WeightChart'
-import AddMeasurementButton from '@/components/AddMeasurementButton'
+import AddAssessmentButton, { type AssessmentRow } from './AddAssessmentButton'
 
 type StudentInfo = {
   id: string
@@ -35,13 +39,27 @@ type StudentInfo = {
   bodyFat: number | null
 }
 
+export type WorkoutExerciseRow = {
+  id: string
+  target_sets: number
+  target_reps: string
+  technique: string | null
+  sort_order: number
+  notes: string | null
+  exercises: {
+    name: string
+    muscle_group: string | null
+  } | null
+}
+
 export type WorkoutRow = {
   id: string
   routine_id: string
   name: string
   is_duo: boolean | null
-  target_days: string[] | null
+  target_days: number[] | null
   created_at: string
+  workout_exercises?: WorkoutExerciseRow[]
 }
 
 export type RoutineWithWorkouts = {
@@ -61,19 +79,20 @@ const TABS: { id: TabId; label: string; icon: typeof Dumbbell }[] = [
 ]
 
 export default function StudentDetailView({
-  gymId,
   gymSlug,
   trainerId,
   student,
   initialRoutines,
+  initialAssessments = [],
   sessions,
   chartData,
 }: {
-  gymId: string
+  gymId?: string
   gymSlug: string
-  trainerId: string
+  trainerId?: string
   student: StudentInfo
   initialRoutines: RoutineWithWorkouts[]
+  initialAssessments?: AssessmentRow[]
   sessions: CalendarSession[]
   chartData: { date: string; weight: number }[]
 }) {
@@ -82,45 +101,35 @@ export default function StudentDetailView({
 
   const [activeTab, setActiveTab] = useState<TabId>('workouts')
   const [routines, setRoutines] = useState<RoutineWithWorkouts[]>(initialRoutines)
-
-  // Nova rotina
-  const [newRoutineName, setNewRoutineName] = useState('')
-  const [creatingRoutine, setCreatingRoutine] = useState(false)
-
-  // Novo treino dentro de uma rotina específica
-  const [workoutNames, setWorkoutNames] = useState<Record<string, string>>({})
-  const [creatingWorkoutFor, setCreatingWorkoutFor] = useState<string | null>(null)
+  const [assessments, setAssessments] = useState<AssessmentRow[]>(initialAssessments)
+  const [expandedWorkoutId, setExpandedWorkoutId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
-  async function handleCreateRoutine(e: React.FormEvent) {
-    e.preventDefault()
-    if (!newRoutineName.trim()) return
+  const liveChartData =
+    assessments.length > 0
+      ? assessments.map((m) => ({
+          date: m.recorded_at
+            ? new Date(m.recorded_at).toLocaleDateString('pt-BR', {
+                day: '2-digit',
+                month: '2-digit',
+              })
+            : '--',
+          weight: Number(m.weight_kg),
+        }))
+      : chartData
 
-    setCreatingRoutine(true)
-    const { data, error } = await supabase
-      .from('routines')
-      .insert({
-        gym_id: gymId,
-        user_id: student.id,
-        created_by: trainerId,
-        name: newRoutineName.trim(),
-        is_active: true,
-        is_template: false,
-      })
-      .select('id, name, is_active, created_at')
-      .single()
+  const latestAssessment =
+    assessments.length > 0 ? assessments[assessments.length - 1] : null
 
-    setCreatingRoutine(false)
-
-    if (error || !data) {
-      toast.error(`Erro ao criar rotina: ${error?.message || ''}`)
-      return
-    }
-
-    setRoutines((prev) => [{ ...data, workouts: [] }, ...prev])
-    setNewRoutineName('')
-    toast.success(`Rotina "${data.name}" criada!`)
-  }
+  const displayWeight = latestAssessment
+    ? Number(latestAssessment.weight_kg)
+    : student.currentWeight
+  const displayHeight = latestAssessment?.height_cm ?? student.heightCm
+  const displayBodyFat =
+    latestAssessment?.body_fat_percentage !== null &&
+    latestAssessment?.body_fat_percentage !== undefined
+      ? Number(latestAssessment.body_fat_percentage)
+      : student.bodyFat
 
   async function handleDeleteRoutine(routineId: string) {
     setDeletingId(routineId)
@@ -133,39 +142,7 @@ export default function StudentDetailView({
     }
 
     setRoutines((prev) => prev.filter((r) => r.id !== routineId))
-    toast.success('Rotina removida.')
-  }
-
-  async function handleCreateWorkout(e: React.FormEvent, routineId: string) {
-    e.preventDefault()
-    const name = (workoutNames[routineId] || '').trim()
-    if (!name) return
-
-    setCreatingWorkoutFor(routineId)
-    const { data, error } = await supabase
-      .from('workouts')
-      .insert({
-        routine_id: routineId,
-        name,
-        is_duo: false,
-      })
-      .select('id, routine_id, name, is_duo, target_days, created_at')
-      .single()
-
-    setCreatingWorkoutFor(null)
-
-    if (error || !data) {
-      toast.error(`Erro ao criar treino: ${error?.message || ''}`)
-      return
-    }
-
-    setRoutines((prev) =>
-      prev.map((r) =>
-        r.id === routineId ? { ...r, workouts: [...r.workouts, data] } : r
-      )
-    )
-    setWorkoutNames((prev) => ({ ...prev, [routineId]: '' }))
-    toast.success(`Treino "${data.name}" adicionado!`)
+    toast.success('Ficha removida.')
   }
 
   async function handleDeleteWorkout(routineId: string, workoutId: string) {
@@ -185,12 +162,20 @@ export default function StudentDetailView({
           : r
       )
     )
+    if (expandedWorkoutId === workoutId) setExpandedWorkoutId(null)
     toast.success('Treino removido.')
   }
 
   function cleanPhoneForWhatsApp(phone: string) {
     const digits = phone.replace(/\D/g, '')
     return digits.startsWith('55') ? digits : `55${digits}`
+  }
+
+  function formatTargetDays(days: number[] | null) {
+    if (!days || days.length === 0) return null
+    return days
+      .map((d) => WEEK_DAYS_SHORT.find((wd) => wd.value === Number(d))?.label)
+      .filter(Boolean)
   }
 
   return (
@@ -249,7 +234,7 @@ export default function StudentDetailView({
                 Peso Atual
               </span>
               <span className="metric-numeral text-2xl text-text-primary">
-                {student.currentWeight !== null ? `${student.currentWeight} kg` : '--'}
+                {displayWeight !== null ? `${displayWeight} kg` : '--'}
               </span>
             </div>
 
@@ -269,7 +254,7 @@ export default function StudentDetailView({
                 Altura
               </span>
               <span className="metric-numeral text-2xl text-text-primary">
-                {student.heightCm !== null ? `${student.heightCm} cm` : '--'}
+                {displayHeight !== null ? `${displayHeight} cm` : '--'}
               </span>
             </div>
 
@@ -279,7 +264,7 @@ export default function StudentDetailView({
                 Gordura
               </span>
               <span className="metric-numeral text-2xl text-text-primary">
-                {student.bodyFat !== null ? `${student.bodyFat}%` : '--'}
+                {displayBodyFat !== null ? `${displayBodyFat}%` : '--'}
               </span>
             </div>
           </div>
@@ -317,143 +302,226 @@ export default function StudentDetailView({
         {/* ABA 1: ROTINAS E TREINOS */}
         {activeTab === 'workouts' && (
           <div className="space-y-5 animate-fade-in-up">
-            {/* Criar Nova Rotina */}
-            <section className="rounded-[2rem] bg-surface border border-border p-5 sm:p-6 space-y-3">
-              <h2 className="text-lg font-heading font-bold text-text-primary flex items-center gap-2">
-                <FolderPlus className="w-5 h-5 text-accent" />
-                Nova Rotina para {student.name.split(' ')[0]}
-              </h2>
-
-              <form onSubmit={handleCreateRoutine} className="flex gap-2">
-                <input
-                  type="text"
-                  required
-                  value={newRoutineName}
-                  onChange={(e) => setNewRoutineName(e.target.value)}
-                  placeholder="Ex: Hipertrofia ABC • Dezembro"
-                  className="flex-1 rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-accent"
-                />
-                <button
-                  type="submit"
-                  disabled={creatingRoutine}
-                  className="px-4 py-2.5 rounded-xl bg-accent text-[#030407] font-bold text-xs flex items-center gap-1.5 hover:brightness-110 transition disabled:opacity-50 cursor-pointer shrink-0"
-                >
-                  {creatingRoutine ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Plus className="w-4 h-4" />
-                  )}
-                  Criar
-                </button>
-              </form>
-            </section>
+            {/* Montar Ficha Completa (manualmente ou com IA) */}
+            <Link
+              href={`/${gymSlug}/trainer/students/${student.id}/routines/new`}
+              className="w-full p-4 rounded-[2rem] border border-dashed border-accent/40 bg-surface hover:border-accent transition-all flex items-center justify-between gap-3 group"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-11 h-11 rounded-2xl bg-secondary text-white flex items-center justify-center shrink-0">
+                  <Sparkles className="w-5 h-5 text-accent" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-heading font-bold text-sm text-text-primary">
+                    Montar Ficha Completa (manualmente ou com IA)
+                  </p>
+                  <p className="text-xs text-text-secondary truncate mt-0.5">
+                    Importe foto/PDF ou monte treinos, exercícios, séries e técnicas
+                  </p>
+                </div>
+              </div>
+              <span className="px-3.5 py-2 rounded-full bg-accent text-[#030407] text-xs font-black shrink-0 shadow-neon">
+                Nova Ficha
+              </span>
+            </Link>
 
             {/* Lista de Rotinas */}
             {routines.length === 0 ? (
-              <section className="rounded-[2rem] bg-surface border border-border p-8 text-center">
+              <section className="rounded-[2rem] bg-surface border border-border p-8 text-center space-y-1">
+                <Dumbbell className="w-8 h-8 text-text-secondary/40 mx-auto" />
+                <p className="text-sm font-semibold text-text-primary">
+                  Nenhuma ficha cadastrada
+                </p>
                 <p className="text-xs text-text-secondary">
-                  Nenhuma rotina criada para este aluno ainda.
+                  Clique em &quot;Nova Ficha&quot; acima para montar ou importar um treino com IA.
                 </p>
               </section>
             ) : (
-              routines.map((routine) => (
-                <section
-                  key={routine.id}
-                  className="rounded-[2rem] bg-surface border border-border p-5 sm:p-6 space-y-4"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-base font-heading font-bold truncate">
-                          {routine.name}
-                        </h3>
-                        {routine.is_active && (
-                          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-accent/15 text-accent">
-                            Ativa
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-text-secondary">
-                        {routine.workouts.length} treino(s)
-                      </p>
-                    </div>
+              routines.map((routine) => {
+                const sortedWorkouts = [...routine.workouts].sort(
+                  (a, b) =>
+                    new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+                )
 
-                    <button
-                      type="button"
-                      disabled={deletingId === routine.id}
-                      onClick={() => handleDeleteRoutine(routine.id)}
-                      className="p-2 rounded-lg text-text-secondary hover:text-red-400 hover:bg-red-500/10 transition cursor-pointer shrink-0"
-                      title="Excluir rotina"
-                    >
-                      {deletingId === routine.id ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Trash2 className="w-4 h-4" />
-                      )}
-                    </button>
-                  </div>
-
-                  {/* Treinos da Rotina */}
-                  <div className="space-y-2">
-                    {routine.workouts.map((w) => (
-                      <div
-                        key={w.id}
-                        className="p-3.5 rounded-2xl border border-border bg-background/60 flex items-center justify-between gap-3"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <Dumbbell className="w-4 h-4 text-accent shrink-0" />
-                          <span className="text-sm font-semibold truncate">{w.name}</span>
+                return (
+                  <section
+                    key={routine.id}
+                    className="rounded-[2rem] bg-surface border border-border p-5 sm:p-6 space-y-4"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-base font-heading font-bold truncate">
+                            {routine.name}
+                          </h3>
+                          {routine.is_active && (
+                            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-accent/15 text-accent">
+                              Ativa
+                            </span>
+                          )}
                         </div>
+                        <p className="text-xs text-text-secondary mt-0.5">
+                          {sortedWorkouts.length}{' '}
+                          {sortedWorkouts.length === 1 ? 'treino' : 'treinos'} • Clique em um treino para ver os exercícios
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <Link
+                          href={`/${gymSlug}/trainer/students/${student.id}/routines/${routine.id}/edit`}
+                          className="p-2 rounded-lg text-text-secondary hover:text-accent hover:bg-accent/10 transition shrink-0"
+                          title="Editar ficha completa e exercícios"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </Link>
 
                         <button
                           type="button"
-                          disabled={deletingId === w.id}
-                          onClick={() => handleDeleteWorkout(routine.id, w.id)}
-                          className="p-1.5 rounded-lg text-text-secondary hover:text-red-400 hover:bg-red-500/10 transition cursor-pointer shrink-0"
-                          title="Excluir treino"
+                          disabled={deletingId === routine.id}
+                          onClick={() => handleDeleteRoutine(routine.id)}
+                          className="p-2 rounded-lg text-text-secondary hover:text-red-400 hover:bg-red-500/10 transition cursor-pointer shrink-0"
+                          title="Excluir ficha"
                         >
-                          {deletingId === w.id ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          {deletingId === routine.id ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
                           ) : (
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4" />
                           )}
                         </button>
                       </div>
-                    ))}
-                  </div>
+                    </div>
 
-                  {/* Adicionar treino nesta rotina */}
-                  <form
-                    onSubmit={(e) => handleCreateWorkout(e, routine.id)}
-                    className="flex gap-2 pt-2 border-t border-border/60"
-                  >
-                    <input
-                      type="text"
-                      value={workoutNames[routine.id] || ''}
-                      onChange={(e) =>
-                        setWorkoutNames((prev) => ({
-                          ...prev,
-                          [routine.id]: e.target.value,
-                        }))
-                      }
-                      placeholder="Adicionar treino (ex: Treino A — Peito)"
-                      className="flex-1 rounded-xl border border-border bg-background px-3 py-2 text-xs outline-none focus:border-accent"
-                    />
-                    <button
-                      type="submit"
-                      disabled={creatingWorkoutFor === routine.id}
-                      className="px-3.5 py-2 rounded-xl border border-accent/40 bg-accent/15 text-accent font-bold text-xs flex items-center gap-1 hover:bg-accent/25 transition disabled:opacity-50 cursor-pointer shrink-0"
-                    >
-                      {creatingWorkoutFor === routine.id ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Plus className="w-3.5 h-3.5" />
-                      )}
-                      Treino
-                    </button>
-                  </form>
-                </section>
-              ))
+                    {/* Treinos expansíveis */}
+                    <div className="space-y-2.5">
+                      {sortedWorkouts.map((w) => {
+                        const isExpanded = expandedWorkoutId === w.id
+                        const exercises = [...(w.workout_exercises || [])].sort(
+                          (a, b) => a.sort_order - b.sort_order
+                        )
+                        const dayLabels = formatTargetDays(w.target_days)
+
+                        return (
+                          <div
+                            key={w.id}
+                            className={`rounded-2xl border transition overflow-hidden ${
+                              isExpanded
+                                ? 'border-accent/50 bg-background/90'
+                                : 'border-border bg-background/60 hover:border-white/20'
+                            }`}
+                          >
+                            {/* Cabeçalho clicável do Treino */}
+                            <div className="p-3.5 flex items-center justify-between gap-3">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedWorkoutId(isExpanded ? null : w.id)
+                                }
+                                className="flex-1 flex items-center justify-between gap-3 min-w-0 text-left cursor-pointer group"
+                              >
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <div className="w-8 h-8 rounded-xl bg-accent/10 text-accent flex items-center justify-center shrink-0">
+                                    <Dumbbell className="w-4 h-4" />
+                                  </div>
+
+                                  <div className="min-w-0">
+                                    <p className="text-sm font-semibold truncate group-hover:text-accent transition">
+                                      {w.name}
+                                    </p>
+                                    <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                                      <span className="text-[11px] text-text-secondary">
+                                        {exercises.length}{' '}
+                                        {exercises.length === 1 ? 'exercício' : 'exercícios'}
+                                      </span>
+
+                                      {dayLabels && dayLabels.length > 0 && (
+                                        <span className="text-[10px] font-bold text-accent/90 bg-accent/10 px-1.5 py-0.5 rounded-md">
+                                          {dayLabels.join(' • ')}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {isExpanded ? (
+                                  <ChevronUp className="w-4 h-4 text-accent shrink-0" />
+                                ) : (
+                                  <ChevronDown className="w-4 h-4 text-text-secondary shrink-0" />
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={deletingId === w.id}
+                                onClick={() => handleDeleteWorkout(routine.id, w.id)}
+                                className="p-1.5 rounded-lg text-text-secondary hover:text-red-400 hover:bg-red-500/10 transition cursor-pointer shrink-0"
+                                title="Excluir treino"
+                              >
+                                {deletingId === w.id ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            </div>
+
+                            {/* Lista de exercícios expandida */}
+                            {isExpanded && (
+                              <div className="px-3.5 pb-3.5 pt-2 border-t border-border/60 space-y-2 animate-fade-in-up">
+                                {exercises.length === 0 ? (
+                                  <p className="text-xs text-text-secondary text-center py-3">
+                                    Nenhum exercício cadastrado neste treino.
+                                  </p>
+                                ) : (
+                                  exercises.map((ex, idx) => (
+                                    <div
+                                      key={ex.id}
+                                      className="p-3 rounded-xl bg-surface/80 border border-border/70 flex flex-col gap-1.5"
+                                    >
+                                      <div className="flex items-start justify-between gap-2">
+                                        <div className="min-w-0">
+                                          <p className="text-xs sm:text-sm font-semibold text-text-primary leading-snug">
+                                            <span className="text-text-secondary mr-1.5 font-mono text-[11px]">
+                                              {idx + 1}.
+                                            </span>
+                                            {ex.exercises?.name || 'Exercício'}
+                                          </p>
+                                          {ex.exercises?.muscle_group && (
+                                            <p className="text-[10px] text-text-secondary uppercase tracking-wider mt-0.5">
+                                              {ex.exercises.muscle_group}
+                                            </p>
+                                          )}
+                                        </div>
+
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                          <span className="px-2 py-0.5 rounded-lg bg-accent/15 text-accent text-[11px] font-bold">
+                                            {ex.target_sets} × {ex.target_reps}
+                                          </span>
+                                          {ex.technique && ex.technique !== 'Padrão' && (
+                                            <span className="px-2 py-0.5 rounded-lg bg-secondary/40 text-white text-[10px] font-bold">
+                                              {ex.technique}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+
+                                      {ex.notes && (
+                                        <p className="text-[11px] text-text-secondary flex items-start gap-1.5 pt-1 border-t border-border/40">
+                                          <StickyNote className="w-3 h-3 text-accent shrink-0 mt-0.5" />
+                                          <span>{ex.notes}</span>
+                                        </p>
+                                      )}
+                                    </div>
+                                  ))
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </section>
+                )
+              })
             )}
           </div>
         )}
@@ -475,15 +543,86 @@ export default function StudentDetailView({
                   Evolução de Peso
                 </h2>
                 <p className="text-xs text-text-secondary mt-0.5">
-                  Registre novas avaliações físicas do aluno
+                  Registre novas avaliações físicas completas do aluno
                 </p>
               </div>
-              <AddMeasurementButton userId={student.id} />
+              <AddAssessmentButton
+                userId={student.id}
+                trainerId={trainerId}
+                onCreated={(row) => setAssessments((prev) => [...prev, row])}
+              />
             </div>
 
             <div className="h-[260px] w-full">
-              <WeightChart data={chartData} />
+              <WeightChart data={liveChartData} />
             </div>
+
+            {/* Histórico de Avaliações Físicas */}
+            {assessments.length > 0 && (
+              <div className="mt-6 pt-5 border-t border-border space-y-3">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-text-secondary">
+                  Histórico de Avaliações ({assessments.length})
+                </h3>
+
+                <div className="space-y-2.5">
+                  {[...assessments].reverse().map((a) => {
+                    const measures = [
+                      a.lean_mass_kg && `Massa Magra: ${a.lean_mass_kg}kg`,
+                      a.body_fat_percentage && `Gordura: ${a.body_fat_percentage}%`,
+                      a.chest_cm && `Peito: ${a.chest_cm}cm`,
+                      a.waist_cm && `Cintura: ${a.waist_cm}cm`,
+                      a.abdomen_cm && `Abdômen: ${a.abdomen_cm}cm`,
+                      a.hip_cm && `Quadril: ${a.hip_cm}cm`,
+                      a.arm_right_cm && `Braço D: ${a.arm_right_cm}cm`,
+                      a.arm_left_cm && `Braço E: ${a.arm_left_cm}cm`,
+                      a.thigh_right_cm && `Coxa D: ${a.thigh_right_cm}cm`,
+                      a.thigh_left_cm && `Coxa E: ${a.thigh_left_cm}cm`,
+                      a.calf_right_cm && `Pant. D: ${a.calf_right_cm}cm`,
+                      a.calf_left_cm && `Pant. E: ${a.calf_left_cm}cm`,
+                    ].filter(Boolean)
+
+                    return (
+                      <div
+                        key={a.id}
+                        className="p-3.5 rounded-2xl border border-border bg-background/60 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-bold text-text-primary">
+                            {Number(a.weight_kg)} kg
+                          </span>
+                          <span className="text-[11px] text-text-secondary">
+                            {new Date(a.recorded_at).toLocaleDateString('pt-BR', {
+                              day: '2-digit',
+                              month: '2-digit',
+                              year: 'numeric',
+                            })}
+                          </span>
+                        </div>
+
+                        {measures.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {measures.map((m) => (
+                              <span
+                                key={m as string}
+                                className="px-2 py-0.5 rounded-lg bg-surface border border-border/70 text-[11px] text-text-secondary"
+                              >
+                                {m}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        {a.notes && (
+                          <p className="text-xs text-text-secondary pt-1 border-t border-border/40">
+                            {a.notes}
+                          </p>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </main>

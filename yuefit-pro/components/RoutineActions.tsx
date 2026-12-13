@@ -4,14 +4,22 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { AlertTriangle, Edit2, Loader2, Trash2 } from 'lucide-react'
+import { AlertTriangle, Edit2, Loader2, ShieldCheck, Trash2 } from 'lucide-react'
 import ShareRoutineButton from '@/components/ShareRoutineButton'
 import { useToast } from '@/contexts/ToastContext'
+import { useOptionalGym } from '@/contexts/GymContext'
 import { createClient } from '@/lib/supabase/client'
 
-export default function RoutineActions({ routineId }: { routineId: string }) {
+export default function RoutineActions({
+  routineId,
+  isPrescribed = false,
+}: {
+  routineId: string
+  isPrescribed?: boolean
+}) {
   const router = useRouter()
   const toast = useToast()
+  const gymCtx = useOptionalGym()
   const supabase = createClient()
 
   const [isDeleting, setIsDeleting] = useState(false)
@@ -30,6 +38,10 @@ export default function RoutineActions({ routineId }: { routineId: string }) {
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [showModal, isDeleting])
+
+  const editHref = gymCtx
+    ? gymCtx.gymPath(`/student/routines/${routineId}/edit`)
+    : `/routines/${routineId}/edit`
 
   const confirmDelete = async () => {
     setIsDeleting(true)
@@ -95,24 +107,39 @@ export default function RoutineActions({ routineId }: { routineId: string }) {
   return (
     <>
       <div className="flex items-center gap-1.5 shrink-0">
+        {isPrescribed && (
+          <span
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-accent/15 border border-accent/30 text-accent text-[10px] font-bold uppercase tracking-wider"
+            title="Ficha prescrita pelo seu Personal"
+          >
+            <ShieldCheck className="w-3 h-3" />
+            Personal
+          </span>
+        )}
+
         <ShareRoutineButton routineId={routineId} />
-        <Link
-          href={`/routines/${routineId}/edit`}
-          className="p-2 rounded-full bg-background border border-border text-text-secondary hover:text-accent hover:border-accent/40 active:scale-95 transition-all"
-          title="Editar Ficha"
-          aria-label="Editar Ficha"
-        >
-          <Edit2 className="w-4 h-4" />
-        </Link>
-        <button
-          type="button"
-          onClick={() => setShowModal(true)}
-          className="p-2 rounded-full bg-background border border-border text-text-secondary hover:text-red-400 hover:border-red-500/40 hover:bg-red-500/10 active:scale-95 transition-all cursor-pointer"
-          title="Excluir Ficha"
-          aria-label="Excluir Ficha"
-        >
-          <Trash2 className="w-4 h-4" />
-        </button>
+
+        {!isPrescribed && (
+          <>
+            <Link
+              href={editHref}
+              className="p-2 rounded-full bg-background border border-border text-text-secondary hover:text-accent hover:border-accent/40 active:scale-95 transition-all"
+              title="Editar Ficha"
+              aria-label="Editar Ficha"
+            >
+              <Edit2 className="w-4 h-4" />
+            </Link>
+            <button
+              type="button"
+              onClick={() => setShowModal(true)}
+              className="p-2 rounded-full bg-background border border-border text-text-secondary hover:text-red-400 hover:border-red-500/40 hover:bg-red-500/10 active:scale-95 transition-all cursor-pointer"
+              title="Excluir Ficha"
+              aria-label="Excluir Ficha"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </>
+        )}
       </div>
 
       {showModal && mounted && createPortal(modalContent, document.body)}

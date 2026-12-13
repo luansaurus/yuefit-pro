@@ -16,7 +16,7 @@ export async function getGymBySlug(slug: string): Promise<GymData | null> {
     .select('id, name, slug, logo_url, primary_color, secondary_color, settings')
     .eq('slug', slug)
     .eq('is_active', true)
-    .single()
+    .maybeSingle()
 
   if (error || !data) {
     console.error('[getGymBySlug]', slug, error?.code, error?.message)

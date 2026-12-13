@@ -14,13 +14,32 @@ import {
   X,
 } from 'lucide-react'
 import { WEEK_DAYS_SHORT } from '@/lib/constants'
+import { useOptionalGym } from '@/contexts/GymContext'
 import { useRoutineForm } from '@/hooks/useRoutineForm'
 import ImportRoutineModal from '@/components/routine/ImportRoutineModal'
 import WorkoutTabs from '@/components/routine/WorkoutTabs'
 import ExerciseEditor from '@/components/routine/ExerciseEditor'
 import PageSkeleton from './ui/PageSkeleton'
 
-export default function RoutineForm({ routineId }: { routineId?: string }) {
+export default function RoutineForm({
+  routineId,
+  targetUserId,
+  gymId,
+  studentName,
+  backHref,
+  redirectTo,
+}: {
+  routineId?: string
+  targetUserId?: string
+  gymId?: string
+  studentName?: string
+  backHref?: string
+  redirectTo?: string
+}) {
+  const gymCtx = useOptionalGym()
+  const resolvedBackHref =
+    backHref || (gymCtx ? gymCtx.gymPath('/student/routines') : '/routines')
+
   const {
     isEditing,
     fetching,
@@ -46,17 +65,21 @@ export default function RoutineForm({ routineId }: { routineId?: string }) {
     handleDragOver,
     handleDrop,
     handleSubmit,
-  } = useRoutineForm(routineId)
+  } = useRoutineForm({
+    routineId,
+    targetUserId,
+    gymId,
+    redirectTo: redirectTo || resolvedBackHref,
+  })
 
   const [showImportModal, setShowImportModal] = useState(false)
   const [importedBanner, setImportedBanner] = useState(false)
   const [activeSearchId, setActiveSearchId] = useState<string | null>(null)
 
-  if (fetching) return <PageSkeleton variant="form"/>
+  if (fetching) return <PageSkeleton variant="form" />
 
   return (
     <div className="min-h-screen pb-32 bg-background text-text-primary relative selection:bg-accent/30 selection:text-accent overflow-hidden">
-      
       <ImportRoutineModal
         isOpen={showImportModal}
         onClose={() => setShowImportModal(false)}
@@ -69,11 +92,11 @@ export default function RoutineForm({ routineId }: { routineId?: string }) {
       <header className="h-18 border-b border-border bg-background/85 backdrop-blur-xl sticky top-0 z-30">
         <div className="max-w-xl mx-auto px-5 h-full flex items-center justify-between gap-3">
           <Link
-            href="/routines"
+            href={resolvedBackHref}
             className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface border border-border text-xs font-bold text-text-secondary hover:text-text-primary hover:border-white/15 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
-            Fichas
+            {studentName ? 'Voltar ao Aluno' : 'Fichas'}
           </Link>
 
           <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-text-secondary">
@@ -90,7 +113,9 @@ export default function RoutineForm({ routineId }: { routineId?: string }) {
             {isEditing ? 'Editar Ficha' : 'Montar Ficha'}
           </h1>
           <p className="text-sm text-text-secondary mt-1">
-            Organize os treinos da semana, séries e técnicas.
+            {studentName
+              ? `Montando ficha para ${studentName} — organize treinos, séries e técnicas.`
+              : 'Organize os treinos da semana, séries e técnicas.'}
           </p>
         </div>
 

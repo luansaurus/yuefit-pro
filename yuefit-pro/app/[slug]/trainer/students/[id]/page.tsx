@@ -3,6 +3,7 @@ import { connection } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getGymBySlug, getCurrentGymMembership } from '@/lib/data/gym'
 import StudentDetailView, { type RoutineWithWorkouts } from '@/components/trainer/StudentDetailView'
+import type { AssessmentRow } from '@/components/trainer/AddAssessmentButton'
 import type { CalendarSession } from '@/components/WorkoutCalendar'
 
 export const instant = false
@@ -51,7 +52,13 @@ export default async function TrainerStudentDetailPage({
       .from('routines')
       .select(`
         id, name, is_active, created_at,
-        workouts ( id, routine_id, name, is_duo, target_days, created_at )
+        workouts (
+          id, routine_id, name, is_duo, target_days, created_at,
+          workout_exercises (
+            id, target_sets, target_reps, technique, sort_order, notes,
+            exercises ( name, muscle_group )
+          )
+        )
       `)
       .eq('gym_id', gym.id)
       .eq('user_id', studentId)
@@ -65,7 +72,7 @@ export default async function TrainerStudentDetailPage({
       .maybeSingle(),
     supabase
       .from('user_measurements')
-      .select('weight_kg, recorded_at')
+      .select('*')
       .eq('user_id', studentId)
       .order('recorded_at', { ascending: true }),
     supabase
@@ -124,6 +131,7 @@ export default async function TrainerStudentDetailPage({
             : null,
       }}
       initialRoutines={(routines as unknown as RoutineWithWorkouts[]) || []}
+      initialAssessments={(allMeasurements as unknown as AssessmentRow[]) || []}
       sessions={sessions}
       chartData={chartData}
     />
