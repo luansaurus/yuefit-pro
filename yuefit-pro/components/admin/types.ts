@@ -1,3 +1,5 @@
+import { Json } from "@/lib/supabase/database.types"
+
 export type GymRow = {
   id: string
   name: string
@@ -6,7 +8,7 @@ export type GymRow = {
   logo_url: string | null
   primary_color: string | null
   is_active: boolean
-  settings: Record<string, unknown> | null
+  settings?: Json | Record<string, unknown> | null
 }
 
 export type UserRow = {

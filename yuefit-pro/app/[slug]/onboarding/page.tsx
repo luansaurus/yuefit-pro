@@ -52,14 +52,11 @@ export default function OnboardingPage() {
     setSaving(true)
 
     const { error: rpcError } = await supabase.rpc('complete_onboarding', {
-      p_gym_id: gym.id,
-      p_name: name.trim(),
-      p_phone: phone.trim() || null,
-      // Se o usuário subiu foto pelo ProfileAvatarUpload, ela já está salva em users.avatar_url.
-      // Passamos null para a RPC preservar a foto salva (ou usar a do Google se não houver).
-      p_avatar_url: initialAvatarUrl,
-    })
-
+  p_gym_id: gym.id,
+  p_name: name.trim(),
+  p_phone: phone.trim() || undefined,
+  p_avatar_url: initialAvatarUrl ?? undefined,
+})
     if (rpcError) {
       toast.error('Não foi possível salvar seus dados. Tente novamente.')
       setSaving(false)
