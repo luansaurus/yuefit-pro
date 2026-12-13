@@ -1,21 +1,24 @@
 'use client'
 
 import { useState } from 'react'
-import { Image as ImageIcon, Loader2, Plus } from 'lucide-react'
+import { Image as ImageIcon, Loader2, Plus, UserCheck } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useToast } from '@/contexts/ToastContext'
-import type { GymRow } from '@/components/admin/types'
+import type { GymRow, MembershipRow, UserRow } from '@/components/admin/types'
 
 export default function CreateGymForm({
+  users,
   onCreated,
 }: {
-  onCreated: (gym: GymRow) => void
+  users: UserRow[]
+  onCreated: (gym: GymRow, ownerMembership: MembershipRow | null) => void
 }) {
   const supabase = createClient()
   const toast = useToast()
 
   const [name, setName] = useState('')
   const [slug, setSlug] = useState('')
+  const [ownerId, setOwnerId] = useState(users[0]?.id || '')
   const [logoUrl, setLogoUrl] = useState('')
   const [color, setColor] = useState('#10b981')
   const [creating, setCreating] = useState(false)
@@ -34,14 +37,18 @@ export default function CreateGymForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!name.trim() || !slug.trim()) return
+    if (!name.trim() || !slug.trim() || !ownerId) {
+      toast.error('Informe o nome, slug e o usuário responsável pela academia.')
+      return
+    }
 
     setCreating(true)
-    const { data, error } = await supabase
+    const { data: gymData, error } = await supabase
       .from('gyms')
       .insert({
         name: name.trim(),
         slug: slug.trim(),
+        owner_id: ownerId,
         logo_url: logoUrl.trim() || null,
         primary_color: color,
         is_active: true,
@@ -49,24 +56,42 @@ export default function CreateGymForm({
       .select()
       .single()
 
-    setCreating(false)
-
-    if (error || !data) {
+    if (error || !gymData) {
+      setCreating(false)
       toast.error(`Erro ao criar academia: ${error?.message || ''}`)
       return
     }
 
-    onCreated(data)
+    // Vincula o responsável como Admin + Personal + Aluno
+    const { data: mData } = await supabase
+      .from('gym_members')
+      .upsert(
+        {
+          gym_id: gymData.id,
+          user_id: ownerId,
+          role: 'admin',
+          is_admin: true,
+          is_personal: true,
+          is_student: true,
+          status: 'active',
+        },
+        { onConflict: 'gym_id,user_id' }
+      )
+      .select('id, gym_id, user_id, is_admin, is_personal, is_student, status')
+      .single()
+
+    setCreating(false)
+    onCreated(gymData, mData || null)
     setName('')
     setSlug('')
     setLogoUrl('')
-    toast.success(`Academia "${data.name}" criada!`)
+    toast.success(`Academia "${gymData.name}" criada e vinculada ao responsável!`)
   }
 
   return (
-    <section className="rounded-[2rem] bg-surface border border-border p-6 space-y-4">
-      <h2 className="font-heading font-bold text-base flex items-center gap-2">
-        <Plus className="w-4 h-4 text-accent" />
+    <section className="rounded-[2rem] bg-surface border border-border p-5 sm:p-6 space-y-4">
+      <h2 className="text-lg font-heading font-bold text-text-primary flex items-center gap-2">
+        <Plus className="w-5 h-5 text-accent" />
         Nova Academia
       </h2>
 
@@ -110,6 +135,26 @@ export default function CreateGymForm({
               className="mt-1 w-full h-[42px] rounded-xl border border-border bg-background p-1 cursor-pointer"
             />
           </div>
+        </div>
+
+        <div>
+          <label className="text-[10px] font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1">
+            <UserCheck className="w-3 h-3 text-accent" />
+            Usuário Responsável (Admin)
+          </label>
+          <select
+            required
+            value={ownerId}
+            onChange={(e) => setOwnerId(e.target.value)}
+            className="mt-1 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-accent"
+          >
+            <option value="">Selecione o responsável...</option>
+            {users.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name} ({u.email || 'sem e-mail'})
+              </option>
+            ))}
+          </select>
         </div>
 
         <div>

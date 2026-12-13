@@ -26,7 +26,7 @@ export default function CreateUserForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!name.trim() || !email.trim() || !password) return
+    if (!email.trim()) return
 
     setCreating(true)
     const res = await fetch('/api/super-admin/users', {
@@ -58,15 +58,25 @@ export default function CreateUserForm({
     setIsAdmin(false)
     setIsPersonal(false)
     setIsStudent(true)
-    toast.success(`Usuário "${data.user.name}" criado com sucesso!`)
+
+    toast.success(
+      data.linkedExisting
+        ? `Usuário "${data.user.name}" vinculado à academia!`
+        : `Usuário "${data.user.name}" criado com sucesso!`
+    )
   }
 
   return (
-    <section className="rounded-[2rem] bg-surface border border-border p-6 space-y-4">
-      <h2 className="font-heading font-bold text-base flex items-center gap-2">
-        <UserPlus className="w-4 h-4 text-accent" />
-        Criar Novo Usuário {gymName ? `em ${gymName}` : ''}
-      </h2>
+    <section className="rounded-[2rem] bg-surface border border-border p-5 sm:p-6 space-y-4">
+      <div>
+        <h2 className="text-lg font-heading font-bold text-text-primary flex items-center gap-2">
+          <UserPlus className="w-5 h-5 text-accent" />
+          Criar ou Vincular Usuário {gymName ? `em ${gymName}` : ''}
+        </h2>
+        <p className="text-xs text-text-secondary mt-0.5">
+          Se o e-mail já existir no sistema, a pessoa será vinculada automaticamente a esta academia.
+        </p>
+      </div>
 
       <form onSubmit={handleSubmit} className="space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -99,27 +109,59 @@ export default function CreateUserForm({
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            {(
-              [
-                ['Admin', isAdmin, setIsAdmin],
-                ['Personal', isPersonal, setIsPersonal],
-                ['Aluno', isStudent, setIsStudent],
-              ] as const
-            ).map(([label, val, setter]) => (
-              <button
-                key={label}
-                type="button"
-                onClick={() => setter(!val)}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition flex items-center gap-1 cursor-pointer ${
-                  val
-                    ? 'bg-accent text-[#030407] border-accent'
-                    : 'bg-background text-text-secondary border-border'
-                }`}
-              >
-                {val && <Check className="w-3 h-3 stroke-[3]" />}
-                {label}
-              </button>
-            ))}
+            <button
+              type="button"
+              onClick={() => {
+                const next = !isAdmin
+                setIsAdmin(next)
+                if (next) {
+                  setIsPersonal(true)
+                  setIsStudent(true)
+                }
+              }}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition flex items-center gap-1 cursor-pointer ${
+                isAdmin
+                  ? 'bg-accent text-[#030407] border-accent'
+                  : 'bg-background text-text-secondary border-border'
+              }`}
+            >
+              {isAdmin && <Check className="w-3 h-3 stroke-[3]" />}
+              Admin
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (isAdmin) return
+                const next = !isPersonal
+                setIsPersonal(next)
+                if (next) setIsStudent(true)
+              }}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition flex items-center gap-1 cursor-pointer ${
+                isPersonal
+                  ? 'bg-accent text-[#030407] border-accent'
+                  : 'bg-background text-text-secondary border-border'
+              }`}
+            >
+              {isPersonal && <Check className="w-3 h-3 stroke-[3]" />}
+              Personal
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (isAdmin || isPersonal) return
+                setIsStudent(!isStudent)
+              }}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition flex items-center gap-1 cursor-pointer ${
+                isStudent
+                  ? 'bg-accent text-[#030407] border-accent'
+                  : 'bg-background text-text-secondary border-border'
+              }`}
+            >
+              {isStudent && <Check className="w-3 h-3 stroke-[3]" />}
+              Aluno
+            </button>
           </div>
 
           <button
@@ -127,8 +169,12 @@ export default function CreateUserForm({
             disabled={creating}
             className="px-5 py-2 rounded-full bg-accent text-[#030407] font-bold text-xs flex items-center gap-1.5 hover:brightness-110 transition disabled:opacity-50 cursor-pointer"
           >
-            {creating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UserPlus className="w-3.5 h-3.5" />}
-            Criar Usuário
+            {creating ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <UserPlus className="w-3.5 h-3.5" />
+            )}
+            Criar / Vincular
           </button>
         </div>
       </form>

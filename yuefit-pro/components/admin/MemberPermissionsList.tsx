@@ -1,8 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, KeyRound, Loader2, MailCheck, Search, Users } from 'lucide-react'
+import { Check, KeyRound, Loader2, Lock, MailCheck, Search, Users } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/contexts/ToastContext'
 import type { MembershipRow, UserRow } from './types'
 
@@ -22,11 +23,16 @@ export default function MemberPermissionsList({
   onMembershipUpdated: (updated: MembershipRow) => void
 }) {
   const supabase = createClient()
+  const { user: currentUser } = useAuth()
   const toast = useToast()
 
   const [search, setSearch] = useState('')
   const [savingUserId, setSavingUserId] = useState<string | null>(null)
   const [actionLoading, setActionLoading] = useState<string | null>(null)
+
+  const currentUserIsSuperAdmin = Boolean(
+    users.find((u) => u.id === currentUser?.id)?.is_super_admin
+  )
 
   async function toggleFlag(
     userId: string,
@@ -44,6 +50,16 @@ export default function MemberPermissionsList({
       is_personal: existing ? existing.is_personal : false,
       is_student: existing ? existing.is_student : true,
       [field]: existing ? !existing[field] : true,
+    }
+
+    // Hierarquia automática
+    if (nextValues.is_admin) {
+      nextValues.is_personal = true
+      nextValues.is_student = true
+    } else if (nextValues.is_personal) {
+      nextValues.is_student = true
+    } else {
+      nextValues.is_student = true
     }
 
     const derivedRole = nextValues.is_admin
@@ -144,6 +160,7 @@ export default function MemberPermissionsList({
             (item) => item.gym_id === gymId && item.user_id === u.id
           )
           const isSaving = savingUserId === u.id
+          const isSelf = u.id === currentUser?.id
 
           return (
             <div
@@ -210,19 +227,39 @@ export default function MemberPermissionsList({
                   ] as const
                 ).map(([field, label]) => {
                   const active = Boolean(m?.[field])
+                  const isLockedSelfAdmin =
+                    field === 'is_admin' && isSelf && active && !currentUserIsSuperAdmin
+                  const isLockedByHierarchy =
+                    (field === 'is_personal' && Boolean(m?.is_admin)) ||
+                    (field === 'is_student' && (Boolean(m?.is_admin) || Boolean(m?.is_personal)))
+
+                  const disabled =
+                    !gymId || isSaving || isLockedSelfAdmin || isLockedByHierarchy
+
                   return (
                     <button
                       key={field}
                       type="button"
-                      disabled={!gymId || isSaving}
+                      disabled={disabled}
                       onClick={() => toggleFlag(u.id, field)}
-                      className={`px-3 py-1 rounded-full text-xs font-semibold border transition flex items-center gap-1 cursor-pointer ${
+                      title={
+                        isLockedSelfAdmin
+                          ? 'Apenas o Super Admin pode remover seu cargo de Admin'
+                          : undefined
+                      }
+                      className={`px-3 py-1 rounded-full text-xs font-semibold border transition flex items-center gap-1 ${
+                        disabled ? 'opacity-80 cursor-not-allowed' : 'cursor-pointer'
+                      } ${
                         active
                           ? 'bg-accent text-[#030407] border-accent'
                           : 'bg-surface text-text-secondary border-border hover:border-white/25'
                       }`}
                     >
-                      {active && <Check className="w-3 h-3 stroke-[3]" />}
+                      {isLockedSelfAdmin ? (
+                        <Lock className="w-3 h-3" />
+                      ) : active ? (
+                        <Check className="w-3 h-3 stroke-[3]" />
+                      ) : null}
                       {label}
                     </button>
                   )

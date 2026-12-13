@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { LogOut, Plus, ShieldCheck } from 'lucide-react'
+import { LogOut, Plus, Shield, ShieldCheck } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useOptionalGym } from '@/contexts/GymContext'
 import Logo from './Logo'
@@ -112,6 +112,16 @@ export default function Header() {
                 <span className="hidden sm:inline">Super Admin</span>
               </Link>
             )}
+            {gymCtx?.permissions.isAdmin && (
+  <Link
+    href={gymCtx.gymPath('/admin')}
+    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-surface border border-border text-text-primary text-xs font-bold hover:border-accent transition"
+    title="Painel Administrativo da Academia"
+  >
+    <Shield className="w-3.5 h-3.5 text-accent" />
+    <span className="hidden sm:inline">Admin</span>
+  </Link>
+)}
 
             <button
               type="button"

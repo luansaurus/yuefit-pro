@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { connection } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import SuperAdminDashboard from '@/components/super-admin/SuperAdminDashboard'
+import { getDefaultGymSlugForUser } from '@/lib/data/gym'
 
 export const instant = false
 
@@ -22,7 +23,8 @@ export default async function SuperAdminPage() {
     .single()
 
   if (!profile?.is_super_admin) {
-    redirect('/demo')
+    const targetSlug = await getDefaultGymSlugForUser(user.id)
+    redirect(`/${targetSlug}`)
   }
 
   const [{ data: gyms }, { data: users }, { data: memberships }, { data: logs }] =

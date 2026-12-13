@@ -87,3 +87,58 @@ export async function getCurrentGymMembership(gymId: string) {
     status: (membership?.status as 'active' | 'inactive' | 'overdue') ?? null,
   }
 }
+export async function getDefaultGymSlugForUser(userId: string): Promise<string> {
+  const supabase = await createClient()
+
+  // 1. Tenta usar a última academia acessada (last_gym_id)
+  const { data: profile } = await supabase
+    .from('users')
+    .select('last_gym_id, is_super_admin')
+    .eq('id', userId)
+    .maybeSingle()
+
+  if (profile?.last_gym_id) {
+    const { data: lastGym } = await supabase
+      .from('gyms')
+      .select('slug, is_active')
+      .eq('id', profile.last_gym_id)
+      .eq('is_active', true)
+      .maybeSingle()
+
+    if (lastGym?.slug) {
+      if (profile.is_super_admin) return lastGym.slug
+
+      const { data: stillMember } = await supabase
+        .from('gym_members')
+        .select('id')
+        .eq('gym_id', profile.last_gym_id)
+        .eq('user_id', userId)
+        .eq('status', 'active')
+        .maybeSingle()
+
+      if (stillMember) return lastGym.slug
+    }
+  }
+
+  // 2. Se não houver última academia válida, pega a primeira academia ativa vinculada
+  const { data: memberships } = await supabase
+    .from('gym_members')
+    .select('gyms!inner(slug, is_active)')
+    .eq('user_id', userId)
+    .eq('status', 'active')
+    .order('created_at', { ascending: false })
+    .limit(5)
+
+  const firstActive = memberships?.find((m) => {
+    const g = m.gyms as unknown as { slug: string; is_active: boolean } | null
+    return g?.is_active && g?.slug
+  })
+
+  if (firstActive) {
+    const g = firstActive.gyms as unknown as { slug: string }
+    return g.slug
+  }
+
+  // 3. Fallback final
+  return 'demo'
+}

@@ -26,7 +26,7 @@ export default async function GymRootPage({
   const supabase = await createClient()
   const { data: profile } = await supabase
     .from('users')
-    .select('onboarding_completed')
+    .select('onboarding_completed, last_gym_id')
     .eq('id', user.id)
     .single()
 
@@ -34,7 +34,15 @@ export default async function GymRootPage({
     redirect(`/${slug}/onboarding`)
   }
 
-  // Por enquanto direciona para /student até criarmos as páginas de /admin e /trainer
-  await supabase.from('access_logs').insert({ user_id: user.id, gym_id: gym.id, event_type: 'access' })
+  // Atualiza a última academia acessada (somente se mudou) e registra o log
+  await Promise.all([
+    profile.last_gym_id !== gym.id
+      ? supabase.from('users').update({ last_gym_id: gym.id }).eq('id', user.id)
+      : Promise.resolve(),
+    supabase
+      .from('access_logs')
+      .insert({ user_id: user.id, gym_id: gym.id, event_type: 'access' }),
+  ])
+
   redirect(`/${slug}/student`)
 }

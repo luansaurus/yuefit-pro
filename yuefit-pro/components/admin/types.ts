@@ -2,6 +2,7 @@ export type GymRow = {
   id: string
   name: string
   slug: string
+  owner_id?: string | null
   logo_url: string | null
   primary_color: string | null
   is_active: boolean
