@@ -1,8 +1,9 @@
 import { redirect } from 'next/navigation'
 import { connection } from 'next/server'
+import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
-import SuperAdminDashboard from '@/components/super-admin/SuperAdminDashboard'
 import { getDefaultGymSlugForUser } from '@/lib/data/gym'
+import SuperAdminDashboard from '@/components/super-admin/SuperAdminDashboard'
 
 export const instant = false
 
@@ -44,10 +45,35 @@ export default async function SuperAdminPage() {
         .limit(100),
     ])
 
+  // Mapeia quem já confirmou o e-mail no Supabase Auth
+  const confirmedMap = new Map<string, boolean>()
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+
+  if (serviceRoleKey) {
+    const adminSupabase = createAdminClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      serviceRoleKey,
+      { auth: { autoRefreshToken: false, persistSession: false } }
+    )
+
+    const { data: authList } = await adminSupabase.auth.admin.listUsers({
+      perPage: 1000,
+    })
+
+    for (const authUser of authList?.users || []) {
+      confirmedMap.set(authUser.id, Boolean(authUser.email_confirmed_at))
+    }
+  }
+
+  const enrichedUsers = (users || []).map((u) => ({
+    ...u,
+    email_confirmed: confirmedMap.get(u.id) ?? false,
+  }))
+
   return (
     <SuperAdminDashboard
       initialGyms={gyms || []}
-      initialUsers={users || []}
+      initialUsers={enrichedUsers}
       initialMemberships={memberships || []}
       initialLogs={(logs as never) || []}
     />

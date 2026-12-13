@@ -15,6 +15,7 @@ export type UserRow = {
   email: string | null
   phone: string | null
   is_super_admin: boolean
+  email_confirmed?: boolean
 }
 
 export type MembershipRow = {

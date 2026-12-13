@@ -10,6 +10,7 @@ import {
   ExternalLink,
   Pencil,
   Plus,
+  Search,
   ShieldCheck,
   UserPlus,
   Users,
@@ -44,6 +45,7 @@ export default function SuperAdminDashboard({
   const [activeTab, setActiveTab] = useState<TabId>('gyms')
   const [gymMode, setGymMode] = useState<'edit' | 'create'>('edit')
   const [userMode, setUserMode] = useState<'manage' | 'create'>('manage')
+  const [gymSearch, setGymSearch] = useState('')
 
   const [gyms, setGyms] = useState<GymRow[]>(initialGyms)
   const [users, setUsers] = useState<UserRow[]>(initialUsers)
@@ -54,6 +56,15 @@ export default function SuperAdminDashboard({
   const selectedGym = gyms.find((g) => g.id === selectedGymId)
   const editingUser = users.find((u) => u.id === editingUserId) || null
   const activeGymsCount = gyms.filter((g) => g.is_active).length
+
+  const filteredGyms = gyms.filter((g) => {
+    const q = gymSearch.toLowerCase().trim()
+    if (!q) return true
+    return (
+      g.name.toLowerCase().includes(q) ||
+      g.slug.toLowerCase().includes(q)
+    )
+  })
 
   function upsertMembershipState(updated: MembershipRow) {
     setMemberships((prev) => {
@@ -67,6 +78,56 @@ export default function SuperAdminDashboard({
       }
       return [...prev, updated]
     })
+  }
+
+  function renderGymSelector(actionButton: React.ReactNode, onSelectExtra?: () => void) {
+    return (
+      <div className="space-y-2.5">
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-text-secondary absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={gymSearch}
+              onChange={(e) => setGymSearch(e.target.value)}
+              placeholder="Pesquisar academia por nome ou slug..."
+              className="w-full pl-9 pr-3 py-2 rounded-full border border-border bg-surface text-xs outline-none focus:border-accent"
+            />
+          </div>
+          {actionButton}
+        </div>
+
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          {filteredGyms.length === 0 ? (
+            <span className="text-xs text-text-secondary px-2">
+              Nenhuma academia encontrada.
+            </span>
+          ) : (
+            filteredGyms.map((gym) => (
+              <button
+                key={gym.id}
+                type="button"
+                onClick={() => {
+                  setSelectedGymId(gym.id)
+                  onSelectExtra?.()
+                }}
+                className={`shrink-0 px-3.5 py-2 rounded-full text-xs font-semibold border transition flex items-center gap-2 cursor-pointer ${
+                  gym.id === selectedGymId
+                    ? 'border-accent bg-accent/15 text-text-primary'
+                    : 'border-border bg-surface text-text-secondary hover:border-white/20'
+                }`}
+              >
+                <span
+                  className="w-2.5 h-2.5 rounded-full"
+                  style={{ backgroundColor: gym.primary_color || '#10b981' }}
+                />
+                {gym.name}
+              </button>
+            ))
+          )}
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -162,34 +223,10 @@ export default function SuperAdminDashboard({
           })}
         </div>
 
-        {/* ABA 1: ACADEMIAS (Editar vs Criar Nova) */}
+        {/* ABA 1: ACADEMIAS */}
         {activeTab === 'gyms' && (
           <div className="space-y-5 animate-fade-in-up">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                {gyms.map((gym) => (
-                  <button
-                    key={gym.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedGymId(gym.id)
-                      setGymMode('edit')
-                    }}
-                    className={`shrink-0 px-3.5 py-2 rounded-full text-xs font-semibold border transition flex items-center gap-2 cursor-pointer ${
-                      gym.id === selectedGymId && gymMode === 'edit'
-                        ? 'border-accent bg-accent/15 text-text-primary'
-                        : 'border-border bg-surface text-text-secondary hover:border-white/20'
-                    }`}
-                  >
-                    <span
-                      className="w-2.5 h-2.5 rounded-full"
-                      style={{ backgroundColor: gym.primary_color || '#10b981' }}
-                    />
-                    {gym.name}
-                  </button>
-                ))}
-              </div>
-
+            {renderGymSelector(
               <button
                 type="button"
                 onClick={() => setGymMode(gymMode === 'create' ? 'edit' : 'create')}
@@ -210,8 +247,9 @@ export default function SuperAdminDashboard({
                     Nova
                   </>
                 )}
-              </button>
-            </div>
+              </button>,
+              () => setGymMode('edit')
+            )}
 
             {gymMode === 'create' ? (
               <CreateGymForm
@@ -236,31 +274,10 @@ export default function SuperAdminDashboard({
           </div>
         )}
 
-        {/* ABA 2: USUÁRIOS (Gerenciar/Editar vs Criar Novo) */}
+        {/* ABA 2: USUÁRIOS */}
         {activeTab === 'users' && (
           <div className="space-y-5 animate-fade-in-up">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                {gyms.map((gym) => (
-                  <button
-                    key={gym.id}
-                    type="button"
-                    onClick={() => setSelectedGymId(gym.id)}
-                    className={`shrink-0 px-3.5 py-2 rounded-full text-xs font-semibold border transition flex items-center gap-2 cursor-pointer ${
-                      gym.id === selectedGymId
-                        ? 'border-accent bg-accent/15 text-text-primary'
-                        : 'border-border bg-surface text-text-secondary hover:border-white/20'
-                    }`}
-                  >
-                    <span
-                      className="w-2.5 h-2.5 rounded-full"
-                      style={{ backgroundColor: gym.primary_color || '#10b981' }}
-                    />
-                    {gym.name}
-                  </button>
-                ))}
-              </div>
-
+            {renderGymSelector(
               <button
                 type="button"
                 onClick={() => {
@@ -276,15 +293,17 @@ export default function SuperAdminDashboard({
                 <UserPlus className="w-3.5 h-3.5" />
                 {userMode === 'create' ? 'Voltar' : 'Novo'}
               </button>
-            </div>
+            )}
 
             {userMode === 'create' ? (
               <CreateUserForm
-                gymId={selectedGymId || null}
-                gymName={selectedGym?.name}
+                gymId={null}
+                gyms={gyms}
                 onCreated={(newUser, newMembership) => {
                   setUsers((prev) =>
-                    prev.some((u) => u.id === newUser.id) ? prev : [newUser, ...prev]
+                    prev.some((u) => u.id === newUser.id)
+                      ? prev
+                      : [{ ...newUser, email_confirmed: true }, ...prev]
                   )
                   if (newMembership) upsertMembershipState(newMembership)
                   setUserMode('manage')
@@ -300,7 +319,11 @@ export default function SuperAdminDashboard({
                     onClose={() => setEditingUserId(null)}
                     onUserUpdated={(updated) =>
                       setUsers((prev) =>
-                        prev.map((u) => (u.id === updated.id ? updated : u))
+                        prev.map((u) =>
+                          u.id === updated.id
+                            ? { ...updated, email_confirmed: u.email_confirmed }
+                            : u
+                        )
                       )
                     }
                     onMembershipUpserted={upsertMembershipState}
@@ -310,25 +333,6 @@ export default function SuperAdminDashboard({
                   />
                 )}
 
-                {/* Seletor rápido para editar qualquer usuário */}
-                <section className="rounded-[2rem] bg-surface border border-border p-4 flex items-center justify-between gap-3">
-                  <span className="text-xs font-semibold text-text-secondary">
-                    Editar dados e vínculos de um usuário:
-                  </span>
-                  <select
-                    value={editingUserId || ''}
-                    onChange={(e) => setEditingUserId(e.target.value || null)}
-                    className="rounded-xl border border-border bg-background px-3 py-1.5 text-xs outline-none focus:border-accent max-w-[220px]"
-                  >
-                    <option value="">Selecionar usuário...</option>
-                    {users.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.name}
-                      </option>
-                    ))}
-                  </select>
-                </section>
-
                 {selectedGym && (
                   <MemberPermissionsList
                     gymId={selectedGym.id}
@@ -336,6 +340,11 @@ export default function SuperAdminDashboard({
                     gymName={selectedGym.name}
                     users={users}
                     memberships={memberships}
+                    allGyms={gyms}
+                    onEditUser={(id) => {
+                      setEditingUserId(id)
+                      window.scrollTo({ top: 0, behavior: 'smooth' })
+                    }}
                     onMembershipUpdated={upsertMembershipState}
                   />
                 )}

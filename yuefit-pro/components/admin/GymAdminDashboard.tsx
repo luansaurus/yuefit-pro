@@ -46,7 +46,10 @@ export default function GymAdminDashboard({
   const [savingSetting, setSavingSetting] = useState<string | null>(null)
 
   const totalMembers = memberships.length
-  const totalStudents = memberships.filter((m) => m.is_student).length
+  const superAdminIds = new Set(users.filter((u) => u.is_super_admin).map((u) => u.id))
+const totalStudents = memberships.filter(
+  (m) => m.is_student && !superAdminIds.has(m.user_id)
+).length
   const totalPersonals = memberships.filter((m) => m.is_personal).length
   const totalAdmins = memberships.filter((m) => m.is_admin).length
 

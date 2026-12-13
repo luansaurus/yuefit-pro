@@ -8,10 +8,12 @@ import type { MembershipRow, UserRow } from './types'
 export default function CreateUserForm({
   gymId,
   gymName,
+  gyms,
   onCreated,
 }: {
   gymId: string | null
   gymName?: string
+  gyms?: { id: string; name: string; slug: string }[]
   onCreated: (user: UserRow, membership: MembershipRow | null) => void
 }) {
   const toast = useToast()
@@ -19,6 +21,7 @@ export default function CreateUserForm({
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [selectedGymId, setSelectedGymId] = useState<string>(gyms ? '' : gymId || '')
   const [isAdmin, setIsAdmin] = useState(false)
   const [isPersonal, setIsPersonal] = useState(false)
   const [isStudent, setIsStudent] = useState(true)
@@ -36,7 +39,7 @@ export default function CreateUserForm({
         name: name.trim(),
         email: email.trim(),
         password,
-        gymId,
+        gymId: gyms ? selectedGymId || null : gymId,
         isAdmin,
         isPersonal,
         isStudent,
@@ -55,6 +58,7 @@ export default function CreateUserForm({
     setName('')
     setEmail('')
     setPassword('')
+    if (gyms) setSelectedGymId('')
     setIsAdmin(false)
     setIsPersonal(false)
     setIsStudent(true)
@@ -74,7 +78,7 @@ export default function CreateUserForm({
           Criar ou Vincular Usuário {gymName ? `em ${gymName}` : ''}
         </h2>
         <p className="text-xs text-text-secondary mt-0.5">
-          Se o e-mail já existir no sistema, a pessoa será vinculada automaticamente a esta academia.
+          Se o e-mail já existir no sistema, a pessoa será vinculada automaticamente à academia escolhida.
         </p>
       </div>
 
@@ -106,6 +110,26 @@ export default function CreateUserForm({
             className="rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-accent"
           />
         </div>
+
+        {gyms && (
+          <div>
+            <label className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
+              Vincular à academia (opcional)
+            </label>
+            <select
+              value={selectedGymId}
+              onChange={(e) => setSelectedGymId(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-accent"
+            >
+              <option value="">Nenhuma academia (sem vínculo inicial)</option>
+              {gyms.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name} (/{g.slug})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
