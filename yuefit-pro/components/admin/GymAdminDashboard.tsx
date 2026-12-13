@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import {
   ArrowLeft,
+  ArrowUpRight,
   Dumbbell,
   Palette,
   Settings,
@@ -11,6 +12,7 @@ import {
   Users,
   Check,
   Loader2,
+  Wallet,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useToast } from '@/contexts/ToastContext'
@@ -18,6 +20,7 @@ import type { GymRow, MembershipRow, UserRow } from './types'
 import GymIdentityForm from './GymIdentityForm'
 import CreateUserForm from './CreateUserForm'
 import MemberPermissionsList from './MemberPermissionsList'
+import Header from '../Header'
 
 type TabId = 'members' | 'identity' | 'settings'
 
@@ -47,9 +50,9 @@ export default function GymAdminDashboard({
 
   const totalMembers = memberships.length
   const superAdminIds = new Set(users.filter((u) => u.is_super_admin).map((u) => u.id))
-const totalStudents = memberships.filter(
-  (m) => m.is_student && !superAdminIds.has(m.user_id)
-).length
+  const totalStudents = memberships.filter(
+    (m) => m.is_student && !superAdminIds.has(m.user_id)
+  ).length
   const totalPersonals = memberships.filter((m) => m.is_personal).length
   const totalAdmins = memberships.filter((m) => m.is_admin).length
 
@@ -78,9 +81,10 @@ const totalStudents = memberships.filter(
     toast.success('Configuração salva!')
   }
 
-  return (
-    <div className="min-h-screen pb-16 bg-background text-text-primary">
-      <main className="max-w-2xl mx-auto px-5 pt-6 space-y-5">
+return (
+  <div className="min-h-screen pb-28 md:pb-12 bg-background text-text-primary">
+    <Header />
+    <main className="max-w-2xl mx-auto px-5 pt-6 space-y-5">
         {/* Hero Card */}
         <section className="rounded-[2rem] bg-surface border border-border overflow-hidden animate-fade-in-up">
           <div className="relative bg-secondary/90 px-6 pt-6 pb-7 overflow-hidden">
@@ -150,6 +154,28 @@ const totalStudents = memberships.filter(
             </div>
           </div>
         </section>
+
+        {/* Acesso Rápido: Financeiro & Contratos */}
+        <Link
+          href={`/${gym.slug}/admin/financial`}
+          className="p-4 rounded-3xl bg-surface border border-border hover:border-accent/50 transition-all flex items-center justify-between gap-3 group animate-fade-in-up"
+        >
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-accent/15 text-accent flex items-center justify-center shrink-0">
+              <Wallet className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-heading font-bold text-text-primary">
+                Financeiro &amp; Contratos
+              </p>
+              <p className="text-xs text-text-secondary truncate mt-0.5">
+                Gerencie mensalidades, baixas e contratos dos alunos
+              </p>
+            </div>
+          </div>
+
+          <ArrowUpRight className="w-4 h-4 text-text-secondary group-hover:text-accent transition-colors shrink-0" />
+        </Link>
 
         {/* Abas em Pílulas */}
         <div
