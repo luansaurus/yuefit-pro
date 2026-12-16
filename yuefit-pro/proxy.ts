@@ -51,6 +51,7 @@ export async function proxy(request: NextRequest) {
   // Rotas globais que não passam por verificação de slug
   if (
     pathname === '/' ||
+    pathname === '/login' ||
     pathname.startsWith('/api') ||
     pathname.startsWith('/auth') ||
     pathname.startsWith('/super-admin')
@@ -61,7 +62,6 @@ export async function proxy(request: NextRequest) {
     return supabaseResponse;
   }
 
-  // Extrai o slug da academia (primeiro segmento da URL, ex: "demo")
   const segments = pathname.split('/').filter(Boolean);
   const slug = segments[0];
 
@@ -69,9 +69,17 @@ export async function proxy(request: NextRequest) {
     return supabaseResponse;
   }
 
+  // Evita /login/login caso alguém caia nesse caminho
+  if (slug === 'login') {
+    const url = request.nextUrl.clone();
+    url.pathname = '/';
+    const redirectResponse = NextResponse.redirect(url);
+    clearSupabaseCookies(request, redirectResponse);
+    return redirectResponse;
+  }
+
   const isLoginPage = pathname === `/${slug}/login`;
 
-  // Não logado tentando acessar área interna -> limpa cookies inválidos e manda para /{slug}/login
   if (!validUser && !isLoginPage) {
     const url = request.nextUrl.clone();
     url.pathname = `/${slug}/login`;
@@ -80,13 +88,11 @@ export async function proxy(request: NextRequest) {
     return redirectResponse;
   }
 
-  // Se há cookie antigo mas usuário não é válido na página de login, limpa cookies para não gerar loop
   if (!validUser && isLoginPage && authError) {
     clearSupabaseCookies(request, supabaseResponse);
     return supabaseResponse;
   }
 
-  // Já logado tentando acessar /{slug}/login -> manda para /{slug} (que redireciona pelo role)
   if (validUser && isLoginPage) {
     const url = request.nextUrl.clone();
     url.pathname = `/${slug}`;
