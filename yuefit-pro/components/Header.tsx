@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
@@ -21,15 +21,24 @@ import QuickActionSheet from './navigation/QuickActionSheet'
 import WeightModal from './measurements/WeightModal'
 import { NAV_ITEMS, isNavRouteActive } from './navigation/navItems'
 
+type FallbackContext = {
+  isSuperAdmin: boolean
+  isAdmin: boolean
+  isPersonal: boolean
+  gymSlug: string | null
+  gymName: string | null
+}
+
 export default function Header() {
   const pathname = usePathname()
   const router = useRouter()
-  const supabase = createClient()
+  const supabase = useMemo(() => createClient(), [])
   const gymCtx = useOptionalGym()
 
   const [menuOpen, setMenuOpen] = useState(false)
   const [weightModalOpen, setWeightModalOpen] = useState(false)
   const [roleMenuOpen, setRoleMenuOpen] = useState(false)
+  const [fallbackCtx, setFallbackCtx] = useState<FallbackContext | null>(null)
   const roleMenuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -44,14 +53,142 @@ export default function Header() {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [roleMenuOpen])
 
+  // Fallback para rotas fora de /[slug]/... (ex.: /super-admin)
+  useEffect(() => {
+    if (gymCtx) return
+    let active = true
+
+    async function loadFallbackContext() {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
+      if (!user || !active) return
+
+      const { data: userRow } = await supabase
+        .from('users')
+        .select('is_super_admin, last_gym_id')
+        .eq('id', user.id)
+        .maybeSingle()
+
+      if (!active || !userRow) return
+
+      const isSuperAdmin = Boolean(userRow.is_super_admin)
+      let gymId = userRow.last_gym_id
+      let gymSlug: string | null = null
+      let gymName: string | null = null
+      let isAdmin = isSuperAdmin
+      let isPersonal = isSuperAdmin
+
+      if (gymId) {
+        const { data: gymRow } = await supabase
+          .from('gyms')
+          .select('id, slug, name')
+          .eq('id', gymId)
+          .maybeSingle()
+
+        if (gymRow) {
+          gymSlug = gymRow.slug
+          gymName = gymRow.name
+        } else {
+          gymId = null
+        }
+      }
+
+      if (!gymId) {
+        const { data: membership } = await supabase
+          .from('gym_members')
+          .select('gym_id, is_admin, is_personal')
+          .eq('user_id', user.id)
+          .eq('status', 'active')
+          .limit(1)
+          .maybeSingle()
+
+        if (membership) {
+          gymId = membership.gym_id
+          isAdmin = isSuperAdmin || membership.is_admin
+          isPersonal = isSuperAdmin || membership.is_personal
+
+          const { data: gymRow } = await supabase
+            .from('gyms')
+            .select('slug, name')
+            .eq('id', gymId)
+            .maybeSingle()
+
+          if (gymRow) {
+            gymSlug = gymRow.slug
+            gymName = gymRow.name
+          }
+        } else if (isSuperAdmin) {
+          const { data: firstGym } = await supabase
+            .from('gyms')
+            .select('slug, name')
+            .eq('is_active', true)
+            .order('created_at', { ascending: true })
+            .limit(1)
+            .maybeSingle()
+
+          if (firstGym) {
+            gymSlug = firstGym.slug
+            gymName = firstGym.name
+          }
+        }
+      } else if (!isSuperAdmin) {
+        const { data: membership } = await supabase
+          .from('gym_members')
+          .select('is_admin, is_personal')
+          .eq('user_id', user.id)
+          .eq('gym_id', gymId)
+          .eq('status', 'active')
+          .maybeSingle()
+
+        if (membership) {
+          isAdmin = membership.is_admin
+          isPersonal = membership.is_personal
+        }
+      }
+
+      if (!active) return
+      setFallbackCtx({
+        isSuperAdmin,
+        isAdmin,
+        isPersonal,
+        gymSlug,
+        gymName,
+      })
+    }
+
+    loadFallbackContext()
+    return () => {
+      active = false
+    }
+  }, [gymCtx, supabase])
+
+  const effectiveSlug = gymCtx?.gym.slug ?? fallbackCtx?.gymSlug ?? null
+  const effectiveGymName = gymCtx?.gym.name ?? fallbackCtx?.gymName ?? null
+
+  const permissions = gymCtx
+    ? gymCtx.permissions
+    : {
+        isSuperAdmin: fallbackCtx?.isSuperAdmin ?? false,
+        isAdmin: fallbackCtx?.isAdmin ?? false,
+        isPersonal: fallbackCtx?.isPersonal ?? false,
+      }
+
+  const buildGymPath = (subPath: string) => {
+    const clean = subPath.startsWith('/') ? subPath : `/${subPath}`
+    if (gymCtx) return gymCtx.gymPath(clean)
+    return effectiveSlug ? `/${effectiveSlug}${clean}` : clean
+  }
+
   const resolveStudentHref = (href: string) => {
-    if (!gymCtx) return href
-    return gymCtx.gymPath(`/student${href === '/' ? '' : href}`)
+    const target = `/student${href === '/' ? '' : href}`
+    if (gymCtx) return gymCtx.gymPath(target)
+    return effectiveSlug ? `/${effectiveSlug}${target}` : '/super-admin'
   }
 
   const handleLogout = async () => {
     await supabase.auth.signOut()
-    router.push(gymCtx ? gymCtx.gymPath('/login') : '/demo/login')
+    router.push(effectiveSlug ? `/${effectiveSlug}/login` : '/demo/login')
     router.refresh()
   }
 
@@ -60,41 +197,39 @@ export default function Header() {
     setWeightModalOpen(true)
   }
 
-  // Monta lista de painéis disponíveis conforme as permissões
-  const managementLinks = gymCtx
-    ? [
-        ...(gymCtx.permissions.isSuperAdmin
-          ? [
-              {
-                href: '/super-admin',
-                label: 'Super Admin',
-                desc: 'Controle global do SaaS',
-                icon: ShieldCheck,
-              },
-            ]
-          : []),
-        ...(gymCtx.permissions.isAdmin
-          ? [
-              {
-                href: gymCtx.gymPath('/admin'),
-                label: 'Painel Admin',
-                desc: 'Gestão da academia',
-                icon: Shield,
-              },
-            ]
-          : []),
-        ...(gymCtx.permissions.isPersonal
-          ? [
-              {
-                href: gymCtx.gymPath('/trainer'),
-                label: 'Área do Personal',
-                desc: 'Meus alunos e fichas',
-                icon: ClipboardList,
-              },
-            ]
-          : []),
-      ]
-    : []
+  // Monta lista de painéis disponíveis conforme as permissões (funciona com ou sem GymContext)
+  const managementLinks = [
+    ...(permissions.isSuperAdmin
+      ? [
+          {
+            href: '/super-admin',
+            label: 'Super Admin',
+            desc: 'Controle global do SaaS',
+            icon: ShieldCheck,
+          },
+        ]
+      : []),
+    ...(permissions.isAdmin && effectiveSlug
+      ? [
+          {
+            href: buildGymPath('/admin'),
+            label: 'Painel Admin',
+            desc: effectiveGymName ? `Gestão — ${effectiveGymName}` : 'Gestão da academia',
+            icon: Shield,
+          },
+        ]
+      : []),
+    ...(permissions.isPersonal && effectiveSlug
+      ? [
+          {
+            href: buildGymPath('/trainer'),
+            label: 'Área do Personal',
+            desc: 'Meus alunos e fichas',
+            icon: ClipboardList,
+          },
+        ]
+      : []),
+  ]
 
   return (
     <>
@@ -180,15 +315,23 @@ export default function Header() {
                 </button>
 
                 {roleMenuOpen && (
-                  <div className="absolute right-0 mt-2 w-56 rounded-2xl border border-border bg-surface shadow-xl p-1.5 z-50 animate-fade-in-up">
+                  <div className="absolute right-0 mt-2 w-60 rounded-2xl border border-border bg-surface shadow-xl p-1.5 z-50 animate-fade-in-up">
                     {managementLinks.map((item) => {
                       const Icon = item.icon
+                      const isCurrent =
+                        pathname === item.href ||
+                        (item.href !== '/super-admin' && pathname.startsWith(`${item.href}/`))
+
                       return (
                         <Link
                           key={item.href}
                           href={item.href}
                           onClick={() => setRoleMenuOpen(false)}
-                          className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-background/80 transition"
+                          className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition ${
+                            isCurrent
+                              ? 'bg-accent/15 border border-accent/30'
+                              : 'hover:bg-background/80'
+                          }`}
                         >
                           <div className="w-8 h-8 rounded-lg bg-accent/15 text-accent flex items-center justify-center shrink-0">
                             <Icon className="w-4 h-4" />

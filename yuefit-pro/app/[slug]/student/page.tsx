@@ -11,6 +11,9 @@ import UserAvatar from '@/components/UserAvatar'
 import type { WeekSessionItem } from '@/components/dashboard/WeekStrip'
 import HeroWorkoutCard from '@/components/dashboard/HeroWorkoutCard'
 import DashboardInteractiveSection from '@/components/dashboard/DashboardInteractiveSection'
+import GymClosureBanner from '@/components/student/GymClosureBanner'
+import type { GymBusinessInfo } from '@/components/admin/types'
+import { redirect } from 'next/dist/client/components/navigation'
 
 export const instant = false
 
@@ -42,12 +45,13 @@ export default async function Dashboard({
   const supabase = await createClient()
 
   const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser()
-  if (authError || !user) {
-    return <LandingPage />
-  }
+  data: { user },
+  error: authError,
+} = await supabase.auth.getUser()
+
+if (authError || !user) {
+  redirect(`/${slug}/login`)
+}
 
   const profile = await getUserProfile(supabase, user.id)
   const userName = profile.name || user.user_metadata?.name || 'Atleta'
@@ -69,7 +73,7 @@ export default async function Dashboard({
     ? `/${slug}/student/workout/${ongoingSession.workout_id}`
     : `/${slug}/student/workout/start`
 
-    const [{ count: pendingInvoicesCount }, { count: pendingContractsCount }] =
+  const [{ count: pendingInvoicesCount }, { count: pendingContractsCount }, { data: gymData }] =
     await Promise.all([
       supabase
         .from('invoices')
@@ -81,7 +85,17 @@ export default async function Dashboard({
         .select('id', { count: 'exact', head: true })
         .eq('student_id', user.id)
         .eq('status', 'pending_signature'),
+      supabase
+        .from('gyms')
+        .select('id, name, settings, business_info')
+        .eq('slug', slug)
+        .maybeSingle(),
     ])
+
+  const gymName = gymData?.name || 'Academia'
+  const gymSettings = (gymData?.settings || {}) as Record<string, boolean>
+  const hasFinancialModule = gymSettings.enable_financial !== false
+  const businessInfo = (gymData?.business_info || {}) as GymBusinessInfo
 
   // Agrupa sessões concluídas por dia (YYYY-MM-DD)
   const sessionsByDay = new Map<string, WeekSessionItem[]>()
@@ -183,6 +197,11 @@ export default async function Dashboard({
             </div>
           </div>
 
+          <GymClosureBanner
+            closures={businessInfo.closures}
+            gymName={gymName}
+          />
+
           {latestRoutine ? (
             <div className="space-y-5">
               <HeroWorkoutCard
@@ -202,37 +221,6 @@ export default async function Dashboard({
                 workoutsInRoutine={workoutsInRoutine}
                 totalSessions={validSessions.length}
               />
-              <Link
-  href={`/${slug}/student/financial`}
-  className="mt-5 p-4 rounded-3xl bg-surface border border-border hover:border-accent/50 transition-all flex items-center justify-between gap-3 group"
->
-  <div className="flex items-center gap-3.5 min-w-0">
-    <div className="w-10 h-10 rounded-2xl bg-accent/15 text-accent flex items-center justify-center shrink-0">
-      <Wallet className="w-5 h-5" />
-    </div>
-    <div className="min-w-0">
-      <p className="text-sm font-heading font-bold text-text-primary">
-        Financeiro &amp; Contratos
-      </p>
-      <p className="text-xs text-text-secondary truncate mt-0.5">
-        {pendingContractsCount
-          ? `${pendingContractsCount} contrato(s) aguardando assinatura`
-          : pendingInvoicesCount
-            ? `${pendingInvoicesCount} mensalidade(s) em aberto`
-            : 'Consulte suas mensalidades e contratos'}
-      </p>
-    </div>
-  </div>
-
-  <div className="flex items-center gap-2 shrink-0">
-    {((pendingContractsCount || 0) + (pendingInvoicesCount || 0)) > 0 && (
-      <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 text-[10px] font-bold">
-        {(pendingContractsCount || 0) + (pendingInvoicesCount || 0)}
-      </span>
-    )}
-    <ArrowUpRight className="w-4 h-4 text-text-secondary group-hover:text-accent transition-colors" />
-  </div>
-</Link>
             </div>
           ) : (
             <div className="text-center py-16 px-6 rounded-[2rem] bg-surface border border-border animate-fade-in-up delay-100">
@@ -262,6 +250,40 @@ export default async function Dashboard({
                 </Link>
               </div>
             </div>
+          )}
+
+          {hasFinancialModule && (
+            <Link
+              href={`/${slug}/student/financial`}
+              className="mt-5 p-4 rounded-3xl bg-surface border border-border hover:border-accent/50 transition-all flex items-center justify-between gap-3 group"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-accent/15 text-accent flex items-center justify-center shrink-0">
+                  <Wallet className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-heading font-bold text-text-primary">
+                    Financeiro &amp; Contratos
+                  </p>
+                  <p className="text-xs text-text-secondary truncate mt-0.5">
+                    {pendingContractsCount
+                      ? `${pendingContractsCount} contrato(s) aguardando assinatura`
+                      : pendingInvoicesCount
+                        ? `${pendingInvoicesCount} mensalidade(s) em aberto`
+                        : 'Consulte suas mensalidades e contratos'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {(pendingContractsCount || 0) + (pendingInvoicesCount || 0) > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 text-[10px] font-bold">
+                    {(pendingContractsCount || 0) + (pendingInvoicesCount || 0)}
+                  </span>
+                )}
+                <ArrowUpRight className="w-4 h-4 text-text-secondary group-hover:text-accent transition-colors" />
+              </div>
+            </Link>
           )}
         </main>
       </div>
