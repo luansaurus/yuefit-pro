@@ -37,6 +37,15 @@ type LogRow = {
   is_partner: boolean
 }
 
+function hasPersistedLogsForExercise(
+  exerciseLogIds: Record<number, SetLogIds> | undefined
+): boolean {
+  if (!exerciseLogIds) return false
+  return Object.values(exerciseLogIds).some(
+    (setIds) => Boolean(setIds?.personal || setIds?.partner)
+  )
+}
+
 export function useWorkoutSession(workoutId: string) {
   const router = useRouter()
   const supabase = createClient()
@@ -118,10 +127,17 @@ export function useWorkoutSession(workoutId: string) {
 
       setPreviousLogs(lastLogsRecord)
 
+      const typedLoadedLogIds = loadedLogIds as WorkoutLogIdsState
       const initialLogs: WorkoutLogsState = {}
+      const initialSavedExercises: Record<string, boolean> = {}
+
       workoutData.exercises.forEach((ex) => {
         initialLogs[ex.id] = {}
         const defaultReps = ex.target_reps.match(/\d+/)?.[0] || ''
+
+        if (openId && hasPersistedLogsForExercise(typedLoadedLogIds[ex.id])) {
+          initialSavedExercises[ex.id] = true
+        }
 
         for (let i = 0; i < ex.target_sets; i++) {
           const currentLog: SetLog = loadedLogs[ex.id]?.[i] || {}
@@ -138,7 +154,8 @@ export function useWorkoutSession(workoutId: string) {
       })
 
       setLogs(initialLogs)
-      setLogIds(loadedLogIds as WorkoutLogIdsState)
+      setLogIds(typedLoadedLogIds)
+      setSavedExercises(initialSavedExercises)
       setLoading(false)
     }
 

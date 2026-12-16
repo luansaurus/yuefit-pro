@@ -3,7 +3,13 @@ import { connection } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getGymBySlug, getCurrentGymMembership } from '@/lib/data/gym'
 import GymAdminDashboard from '@/components/admin/GymAdminDashboard'
-import type { GymRow, MembershipRow, UserRow } from '@/components/admin/types'
+import type {
+  BillingPlanRow,
+  GymBusinessInfo,
+  GymRow,
+  MembershipRow,
+  UserRow,
+} from '@/components/admin/types'
 
 export const instant = false
 
@@ -24,12 +30,23 @@ export default async function GymAdminPage({
 
   const supabase = await createClient()
 
-// 1. Busca os vínculos desta academia
-  const { data: rawMembers } = await supabase
-    .from('gym_members')
-    .select('id, gym_id, user_id, is_admin, is_personal, is_student, status')
-    .eq('gym_id', gym.id)
-    .order('created_at', { ascending: false })
+  const [{ data: rawMembers }, { data: rawPlans }, { data: gymExtra }] = await Promise.all([
+    supabase
+      .from('gym_members')
+      .select('id, gym_id, user_id, is_admin, is_personal, is_student, status')
+      .eq('gym_id', gym.id)
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('billing_plans')
+      .select('id, gym_id, name, description, amount, billing_cycle_days, days_per_week, is_active, created_at')
+      .eq('gym_id', gym.id)
+      .order('amount', { ascending: true }),
+    supabase
+      .from('gyms')
+      .select('business_info')
+      .eq('id', gym.id)
+      .single(),
+  ])
 
   const memberships: MembershipRow[] = (rawMembers || []).map((row) => ({
     id: row.id,
@@ -52,6 +69,7 @@ export default async function GymAdminPage({
 
     users = (usersData || []) as UserRow[]
   }
+
   const gymRow: GymRow = {
     id: gym.id,
     name: gym.name,
@@ -60,6 +78,7 @@ export default async function GymAdminPage({
     primary_color: gym.primary_color,
     is_active: true,
     settings: gym.settings as unknown as Record<string, unknown>,
+    business_info: (gymExtra?.business_info as GymBusinessInfo) || {},
   }
 
   return (
@@ -67,6 +86,7 @@ export default async function GymAdminPage({
       initialGym={gymRow}
       initialUsers={users}
       initialMemberships={memberships}
+      initialPlans={(rawPlans as unknown as BillingPlanRow[]) || []}
     />
   )
 }

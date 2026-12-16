@@ -7,14 +7,6 @@ import { createClient } from '@/lib/supabase/client'
 import { useToast } from '@/contexts/ToastContext'
 import type { ContractRow } from '@/components/trainer/StudentContractsSection'
 
-async function sha256(text: string) {
-  const data = new TextEncoder().encode(text)
-  const hashBuffer = await crypto.subtle.digest('SHA-256', data)
-  return Array.from(new Uint8Array(hashBuffer))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
-}
-
 export default function ContractSignView({
   gymSlug,
   studentName,
@@ -88,32 +80,28 @@ export default function ContractSignView({
     setSigning(true)
     try {
       const signatureDataUrl = canvasRef.current.toDataURL('image/png')
-      const signedAt = new Date().toISOString()
-      const contentHash = await sha256(`${contract.id}|${contract.content}|${signedAt}`)
 
-      const { error } = await supabase
-        .from('student_contracts')
-        .update({
-          status: 'signed',
-          signature_data_url: signatureDataUrl,
-          signed_at: signedAt,
-          signed_user_agent: navigator.userAgent,
-          content_hash: contentHash,
-        })
-        .eq('id', contract.id)
+      const { data, error } = await supabase.rpc('sign_student_contract', {
+        p_contract_id: contract.id,
+        p_signature_data_url: signatureDataUrl,
+        p_user_agent: navigator.userAgent,
+      })
 
       if (error) throw error
+
+      const result = Array.isArray(data) ? data[0] : data
 
       setContract((prev) => ({
         ...prev,
         status: 'signed',
         signature_data_url: signatureDataUrl,
-        signed_at: signedAt,
-        content_hash: contentHash,
+        signed_at: result?.signed_at || new Date().toISOString(),
+        content_hash: result?.content_hash || null,
       }))
       toast.success('Contrato assinado com sucesso!')
-    } catch (err: any) {
-      toast.error('Erro ao assinar: ' + (err?.message || ''))
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : ''
+      toast.error('Erro ao assinar: ' + message)
     } finally {
       setSigning(false)
     }

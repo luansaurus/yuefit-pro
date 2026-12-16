@@ -59,6 +59,7 @@ export type Database = {
           amount: number
           billing_cycle_days: number
           created_at: string
+          days_per_week: number | null
           description: string | null
           gym_id: string | null
           id: string
@@ -71,6 +72,7 @@ export type Database = {
           amount: number
           billing_cycle_days?: number
           created_at?: string
+          days_per_week?: number | null
           description?: string | null
           gym_id?: string | null
           id?: string
@@ -82,6 +84,7 @@ export type Database = {
           amount?: number
           billing_cycle_days?: number
           created_at?: string
+          days_per_week?: number | null
           description?: string | null
           gym_id?: string | null
           id?: string
@@ -198,6 +201,7 @@ export type Database = {
       }
       gyms: {
         Row: {
+          business_info: NonNullable<Json>
           created_at: string | null
           id: string
           is_active: boolean
@@ -211,6 +215,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          business_info?: NonNullable<Json>
           created_at?: string | null
           id?: string
           is_active?: boolean
@@ -223,6 +228,7 @@ export type Database = {
           slug: string
         }
         Update: {
+          business_info?: NonNullable<Json>
           created_at?: string | null
           id?: string
           is_active?: boolean
@@ -1033,6 +1039,10 @@ export type Database = {
         Args: { p_gym_id: string; p_trainer_id: string }
         Returns: boolean
       }
+      can_manage_student_billing: {
+        Args: { p_gym_id: string; p_student_id: string }
+        Returns: boolean
+      }
       can_view_user: { Args: { p_target_user_id: string }; Returns: boolean }
       complete_onboarding: {
         Args: {
@@ -1078,6 +1088,17 @@ export type Database = {
           p_workouts: Json
         }
         Returns: string
+      }
+      sign_student_contract: {
+        Args: {
+          p_contract_id: string
+          p_signature_data_url: string
+          p_user_agent?: string
+        }
+        Returns: {
+          content_hash: string
+          signed_at: string
+        }[]
       }
       toggle_student_trainer: {
         Args: { p_claim: boolean; p_gym_id: string; p_student_id: string }

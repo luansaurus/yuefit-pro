@@ -22,6 +22,8 @@ import {
 import { createClient } from '@/lib/supabase/client'
 import { useToast } from '@/contexts/ToastContext'
 import Header from '@/components/Header'
+import type { BillingPlanRow } from './types'
+import { formatFrequencyLabel } from './GymPlansManager'
 
 export type GymStudentOption = {
   id: string
@@ -86,11 +88,21 @@ function formatDateBR(dateStr: string) {
   return `${d}/${m}/${y}`
 }
 
+function escapeHtml(value: string) {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
 function buildDefaultContractTemplate({
   studentName,
   studentEmail,
   gymName,
   planName,
+  frequency,
   amount,
   dueDay,
 }: {
@@ -98,6 +110,7 @@ function buildDefaultContractTemplate({
   studentEmail: string
   gymName: string
   planName: string
+  frequency?: string
   amount: string
   dueDay: string
 }) {
@@ -107,16 +120,18 @@ function buildDefaultContractTemplate({
     year: 'numeric',
   })
 
+  const freqClause = frequency ? ` (${frequency})` : ''
+
   return `CONTRATO DE PRESTAÇÃO DE SERVIÇOS — ${gymName.toUpperCase()}
 
 CONTRATADA: ${gymName}
 CONTRATANTE (ALUNO): ${studentName} (${studentEmail})
 
 1. OBJETO
-O presente contrato tem como objeto a prestação de serviços de academia e acompanhamento físico no plano "${planName}".
+O presente contrato tem como objeto a prestação de serviços de academia e acompanhamento físico no plano "${planName}"${freqClause}.
 
 2. VALOR E PAGAMENTO
-Pela prestação dos serviços, o(a) CONTRATANTE pagará o valor mensal de R$ ${amount || '0,00'}, com vencimento todo dia ${dueDay || '10'} de cada mês.
+Pela prestação dos serviços, o(a) CONTRATANTE pagará o valor de R$ ${amount || '0,00'}, com vencimento todo dia ${dueDay || '10'} de cada mês.
 
 3. RESPONSABILIDADES E SAÚDE
 O(a) CONTRATANTE declara estar apto(a) à prática de atividades físicas, comprometendo-se a informar eventuais restrições médicas ou lesões antes do início dos treinos.
@@ -132,6 +147,7 @@ export default function AdminFinancialDashboard({
   gymSlug,
   gymName,
   students,
+  plans = [],
   initialInvoices,
   initialContracts,
 }: {
@@ -139,11 +155,19 @@ export default function AdminFinancialDashboard({
   gymSlug: string
   gymName: string
   students: GymStudentOption[]
+  plans?: BillingPlanRow[]
   initialInvoices: AdminInvoiceRow[]
   initialContracts: AdminContractRow[]
 }) {
   const supabase = createClient()
   const toast = useToast()
+
+  const defaultMonthLabel = useMemo(() => {
+    const month = new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+    return month.charAt(0).toUpperCase() + month.slice(1)
+  }, [])
+
+  const firstPlan = plans[0]
 
   const [activeTab, setActiveTab] = useState<'invoices' | 'contracts'>('invoices')
   const [invoices, setInvoices] = useState<AdminInvoiceRow[]>(initialInvoices)
@@ -156,20 +180,30 @@ export default function AdminFinancialDashboard({
   // Nova cobrança
   const [showNewInvoice, setShowNewInvoice] = useState(false)
   const [selectedStudentId, setSelectedStudentId] = useState(students[0]?.id || '')
-  const [title, setTitle] = useState(() => {
-    const month = new Date().toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
-    return `Mensalidade — ${month.charAt(0).toUpperCase() + month.slice(1)}`
-  })
-  const [amount, setAmount] = useState('')
+  const [invoicePlanId, setInvoicePlanId] = useState(firstPlan?.id || '')
+  const [title, setTitle] = useState(() =>
+    firstPlan
+      ? `${firstPlan.name} — ${defaultMonthLabel}`
+      : `Mensalidade — ${defaultMonthLabel}`
+  )
+  const [amount, setAmount] = useState(() =>
+    firstPlan ? Number(firstPlan.amount).toFixed(2).replace('.', ',') : ''
+  )
   const [dueDate, setDueDate] = useState(() => new Date().toISOString().split('T')[0])
   const [creating, setCreating] = useState(false)
 
   // Novo contrato
   const [showNewContract, setShowNewContract] = useState(false)
   const [contractStudentId, setContractStudentId] = useState(students[0]?.id || '')
+  const [contractPlanId, setContractPlanId] = useState(firstPlan?.id || '')
   const [contractTitle, setContractTitle] = useState('Contrato de Prestação de Serviços')
-  const [contractPlan, setContractPlan] = useState('Plano Mensal')
-  const [contractAmount, setContractAmount] = useState('150,00')
+  const [contractPlan, setContractPlan] = useState(firstPlan?.name || 'Plano Mensal')
+  const [contractFrequency, setContractFrequency] = useState(
+    firstPlan ? formatFrequencyLabel(firstPlan.days_per_week) : ''
+  )
+  const [contractAmount, setContractAmount] = useState(
+    firstPlan ? Number(firstPlan.amount).toFixed(2).replace('.', ',') : '150,00'
+  )
   const [contractDueDay, setContractDueDay] = useState('10')
   const [contractContent, setContractContent] = useState(() => {
     const first = students[0]
@@ -177,8 +211,9 @@ export default function AdminFinancialDashboard({
       studentName: first?.name || 'Aluno',
       studentEmail: first?.email || '',
       gymName,
-      planName: 'Plano Mensal',
-      amount: '150,00',
+      planName: firstPlan?.name || 'Plano Mensal',
+      frequency: firstPlan ? formatFrequencyLabel(firstPlan.days_per_week) : undefined,
+      amount: firstPlan ? Number(firstPlan.amount).toFixed(2).replace('.', ',') : '150,00',
       dueDay: '10',
     })
   })
@@ -192,11 +227,20 @@ export default function AdminFinancialDashboard({
   const todayISO = new Date().toISOString().split('T')[0]
   const isOverdue = (inv: AdminInvoiceRow) => inv.status === 'pending' && inv.due_date < todayISO
 
+  function handleSelectInvoicePlan(planId: string) {
+    setInvoicePlanId(planId)
+    const plan = plans.find((p) => p.id === planId)
+    if (!plan) return
+    setTitle(`${plan.name} — ${defaultMonthLabel}`)
+    setAmount(Number(plan.amount).toFixed(2).replace('.', ','))
+  }
+
   function updateContractTemplate(
     nextStudentId = contractStudentId,
     nextPlan = contractPlan,
     nextAmount = contractAmount,
-    nextDueDay = contractDueDay
+    nextDueDay = contractDueDay,
+    nextFreq = contractFrequency
   ) {
     const st = students.find((s) => s.id === nextStudentId)
     setContractContent(
@@ -205,10 +249,23 @@ export default function AdminFinancialDashboard({
         studentEmail: st?.email || '',
         gymName,
         planName: nextPlan,
+        frequency: nextFreq || undefined,
         amount: nextAmount,
         dueDay: nextDueDay,
       })
     )
+  }
+
+  function handleSelectContractPlan(planId: string) {
+    setContractPlanId(planId)
+    const plan = plans.find((p) => p.id === planId)
+    if (!plan) return
+    const formattedAmount = Number(plan.amount).toFixed(2).replace('.', ',')
+    const freq = formatFrequencyLabel(plan.days_per_week)
+    setContractPlan(plan.name)
+    setContractAmount(formattedAmount)
+    setContractFrequency(freq)
+    updateContractTemplate(contractStudentId, plan.name, formattedAmount, contractDueDay, freq)
   }
 
   const kpis = useMemo(() => {
@@ -284,7 +341,6 @@ export default function AdminFinancialDashboard({
 
     const studentObj = students.find((s) => s.id === selectedStudentId) || null
     setInvoices((prev) => [{ ...(data as AdminInvoiceRow), student: studentObj }, ...prev])
-    setAmount('')
     setShowNewInvoice(false)
     toast.success('Cobrança lançada!')
   }
@@ -416,11 +472,20 @@ export default function AdminFinancialDashboard({
   function handlePrintContract(contract: AdminContractRow) {
     const win = window.open('', '_blank', 'width=800,height=900')
     if (!win) return
-    const studentName = contract.student?.name || 'Aluno'
+    const safeTitle = escapeHtml(contract.title)
+    const safeName = escapeHtml(contract.student?.name || 'Aluno')
+    const safeContent = escapeHtml(contract.content)
+    const safeHash = contract.content_hash ? escapeHtml(contract.content_hash) : ''
+    const validSig =
+      contract.signature_data_url &&
+      contract.signature_data_url.startsWith('data:image/png;base64,')
+        ? contract.signature_data_url
+        : null
+
     win.document.write(`
       <html>
         <head>
-          <title>${contract.title} - ${studentName}</title>
+          <title>${safeTitle} - ${safeName}</title>
           <style>
             body { font-family: system-ui, sans-serif; padding: 40px; color: #111; line-height: 1.6; }
             h1 { font-size: 20px; margin-bottom: 16px; }
@@ -431,14 +496,14 @@ export default function AdminFinancialDashboard({
           </style>
         </head>
         <body>
-          <h1>${contract.title}</h1>
-          <pre>${contract.content.replace(/</g, '&lt;')}</pre>
+          <h1>${safeTitle}</h1>
+          <pre>${safeContent}</pre>
           ${
-            contract.status === 'signed' && contract.signature_data_url
+            contract.status === 'signed' && validSig
               ? `<div class="sig">
-                  <img src="${contract.signature_data_url}" alt="Assinatura" />
-                  <p class="meta">Assinado eletronicamente por ${studentName} em ${new Date(contract.signed_at!).toLocaleString('pt-BR')}</p>
-                  ${contract.content_hash ? `<p class="meta">Hash SHA-256: ${contract.content_hash}</p>` : ''}
+                  <img src="${validSig}" alt="Assinatura" />
+                  <p class="meta">Assinado eletronicamente por ${safeName} em ${escapeHtml(new Date(contract.signed_at!).toLocaleString('pt-BR'))}</p>
+                  ${safeHash ? `<p class="meta">Hash SHA-256: ${safeHash}</p>` : ''}
                 </div>`
               : `<div class="sig"><p class="meta">Status: Aguardando assinatura do aluno.</p></div>`
           }
@@ -559,15 +624,28 @@ export default function AdminFinancialDashboard({
                   ))}
                 </select>
 
-                <input
-                  type="text"
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Descrição (ex: Mensalidade Dezembro)"
+                <select
+                  value={invoicePlanId}
+                  onChange={(e) => handleSelectInvoicePlan(e.target.value)}
                   className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-accent"
-                />
+                >
+                  <option value="">Plano personalizado (digitar valor)</option>
+                  {plans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} — {formatBRL(Number(p.amount))} ({formatFrequencyLabel(p.days_per_week)})
+                    </option>
+                  ))}
+                </select>
               </div>
+
+              <input
+                type="text"
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Descrição (ex: Mensalidade Dezembro)"
+                className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-accent"
+              />
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div className="relative">
@@ -619,7 +697,7 @@ export default function AdminFinancialDashboard({
                   value={contractStudentId}
                   onChange={(e) => {
                     setContractStudentId(e.target.value)
-                    updateContractTemplate(e.target.value, contractPlan, contractAmount, contractDueDay)
+                    updateContractTemplate(e.target.value, contractPlan, contractAmount, contractDueDay, contractFrequency)
                   }}
                   className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-accent"
                 >
@@ -631,15 +709,28 @@ export default function AdminFinancialDashboard({
                   ))}
                 </select>
 
-                <input
-                  type="text"
-                  required
-                  value={contractTitle}
-                  onChange={(e) => setContractTitle(e.target.value)}
-                  placeholder="Título do contrato"
+                <select
+                  value={contractPlanId}
+                  onChange={(e) => handleSelectContractPlan(e.target.value)}
                   className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-accent"
-                />
+                >
+                  <option value="">Plano personalizado</option>
+                  {plans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} — {formatBRL(Number(p.amount))} ({formatFrequencyLabel(p.days_per_week)})
+                    </option>
+                  ))}
+                </select>
               </div>
+
+              <input
+                type="text"
+                required
+                value={contractTitle}
+                onChange={(e) => setContractTitle(e.target.value)}
+                placeholder="Título do contrato"
+                className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-accent"
+              />
 
               <div className="grid grid-cols-3 gap-2">
                 <input
@@ -647,7 +738,7 @@ export default function AdminFinancialDashboard({
                   value={contractPlan}
                   onChange={(e) => {
                     setContractPlan(e.target.value)
-                    updateContractTemplate(contractStudentId, e.target.value, contractAmount, contractDueDay)
+                    updateContractTemplate(contractStudentId, e.target.value, contractAmount, contractDueDay, contractFrequency)
                   }}
                   placeholder="Plano"
                   className="rounded-xl border border-border bg-background px-3 py-2 text-xs outline-none focus:border-accent"
@@ -657,7 +748,7 @@ export default function AdminFinancialDashboard({
                   value={contractAmount}
                   onChange={(e) => {
                     setContractAmount(e.target.value)
-                    updateContractTemplate(contractStudentId, contractPlan, e.target.value, contractDueDay)
+                    updateContractTemplate(contractStudentId, contractPlan, e.target.value, contractDueDay, contractFrequency)
                   }}
                   placeholder="Valor (ex: 150,00)"
                   className="rounded-xl border border-border bg-background px-3 py-2 text-xs outline-none focus:border-accent"
@@ -669,7 +760,7 @@ export default function AdminFinancialDashboard({
                   value={contractDueDay}
                   onChange={(e) => {
                     setContractDueDay(e.target.value)
-                    updateContractTemplate(contractStudentId, contractPlan, contractAmount, e.target.value)
+                    updateContractTemplate(contractStudentId, contractPlan, contractAmount, e.target.value, contractFrequency)
                   }}
                   placeholder="Dia venc."
                   className="rounded-xl border border-border bg-background px-3 py-2 text-xs outline-none focus:border-accent"
