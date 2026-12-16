@@ -1,19 +1,20 @@
 import { connection } from 'next/server'
+import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { Activity, ArrowUpRight, Plus, Sparkles, Wallet } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { getUserProfile } from '@/lib/data/users'
 import { getActiveRoutine } from '@/lib/data/routines'
 import { getCompletedSessions, getOngoingSession } from '@/lib/data/sessions'
+import { getUserGymsForSwitcher } from '@/lib/data/gymSwitcher'
 import Header from '@/components/Header'
-import LandingPage from '@/components/LandingPage'
 import UserAvatar from '@/components/UserAvatar'
 import type { WeekSessionItem } from '@/components/dashboard/WeekStrip'
 import HeroWorkoutCard from '@/components/dashboard/HeroWorkoutCard'
 import DashboardInteractiveSection from '@/components/dashboard/DashboardInteractiveSection'
 import GymClosureBanner from '@/components/student/GymClosureBanner'
+import GymSwitcherCard from '@/components/student/GymSwitcherCard'
 import type { GymBusinessInfo } from '@/components/admin/types'
-import { redirect } from 'next/dist/client/components/navigation'
 
 export const instant = false
 
@@ -45,13 +46,13 @@ export default async function Dashboard({
   const supabase = await createClient()
 
   const {
-  data: { user },
-  error: authError,
-} = await supabase.auth.getUser()
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser()
 
-if (authError || !user) {
-  redirect(`/${slug}/login`)
-}
+  if (authError || !user) {
+    redirect(`/${slug}/login`)
+  }
 
   const profile = await getUserProfile(supabase, user.id)
   const userName = profile.name || user.user_metadata?.name || 'Atleta'
@@ -73,24 +74,29 @@ if (authError || !user) {
     ? `/${slug}/student/workout/${ongoingSession.workout_id}`
     : `/${slug}/student/workout/start`
 
-  const [{ count: pendingInvoicesCount }, { count: pendingContractsCount }, { data: gymData }] =
-    await Promise.all([
-      supabase
-        .from('invoices')
-        .select('id', { count: 'exact', head: true })
-        .eq('student_id', user.id)
-        .eq('status', 'pending'),
-      supabase
-        .from('student_contracts')
-        .select('id', { count: 'exact', head: true })
-        .eq('student_id', user.id)
-        .eq('status', 'pending_signature'),
-      supabase
-        .from('gyms')
-        .select('id, name, settings, business_info')
-        .eq('slug', slug)
-        .maybeSingle(),
-    ])
+  const [
+    { count: pendingInvoicesCount },
+    { count: pendingContractsCount },
+    { data: gymData },
+    userGyms,
+  ] = await Promise.all([
+    supabase
+      .from('invoices')
+      .select('id', { count: 'exact', head: true })
+      .eq('student_id', user.id)
+      .eq('status', 'pending'),
+    supabase
+      .from('student_contracts')
+      .select('id', { count: 'exact', head: true })
+      .eq('student_id', user.id)
+      .eq('status', 'pending_signature'),
+    supabase
+      .from('gyms')
+      .select('id, name, settings, business_info')
+      .eq('slug', slug)
+      .maybeSingle(),
+    getUserGymsForSwitcher(supabase, user.id),
+  ])
 
   const gymName = gymData?.name || 'Academia'
   const gymSettings = (gymData?.settings || {}) as Record<string, boolean>
@@ -200,6 +206,14 @@ if (authError || !user) {
           <GymClosureBanner
             closures={businessInfo.closures}
             gymName={gymName}
+          />
+
+          <GymSwitcherCard
+            userId={user.id}
+            currentSlug={slug}
+            gymName={gymName}
+            businessInfo={businessInfo}
+            gyms={userGyms}
           />
 
           {latestRoutine ? (
