@@ -8,7 +8,6 @@ import {
   Building2,
   CheckCircle2,
   ExternalLink,
-  Pencil,
   Plus,
   Search,
   ShieldCheck,
@@ -18,6 +17,7 @@ import {
 import type { GymRow, MembershipRow, UserRow } from '@/components/admin/types'
 import CreateUserForm from '@/components/admin/CreateUserForm'
 import MemberPermissionsList from '@/components/admin/MemberPermissionsList'
+import CrudFormModal from '@/components/ui/CrudFormModal'
 import CreateGymForm from './CreateGymForm'
 import EditGymForm from './EditGymForm'
 import EditUserPanel from './EditUserPanel'
@@ -44,14 +44,18 @@ export default function SuperAdminDashboard({
   initialLogs: AccessLogRow[]
 }) {
   const [activeTab, setActiveTab] = useState<TabId>('gyms')
-  const [gymMode, setGymMode] = useState<'edit' | 'create'>('edit')
-  const [userMode, setUserMode] = useState<'manage' | 'create'>('manage')
   const [gymSearch, setGymSearch] = useState('')
+
+  const [isCreateGymModalOpen, setIsCreateGymModalOpen] = useState(false)
+  const [isCreateUserModalOpen, setIsCreateUserModalOpen] = useState(false)
 
   const [gyms, setGyms] = useState<GymRow[]>(initialGyms)
   const [users, setUsers] = useState<UserRow[]>(initialUsers)
-  const [memberships, setMemberships] = useState<MembershipRow[]>(initialMemberships)
-  const [selectedGymId, setSelectedGymId] = useState<string>(initialGyms[0]?.id || '')
+  const [memberships, setMemberships] =
+    useState<MembershipRow[]>(initialMemberships)
+  const [selectedGymId, setSelectedGymId] = useState<string>(
+    initialGyms[0]?.id || ''
+  )
   const [editingUserId, setEditingUserId] = useState<string | null>(null)
 
   const selectedGym = gyms.find((g) => g.id === selectedGymId)
@@ -62,8 +66,7 @@ export default function SuperAdminDashboard({
     const q = gymSearch.toLowerCase().trim()
     if (!q) return true
     return (
-      g.name.toLowerCase().includes(q) ||
-      g.slug.toLowerCase().includes(q)
+      g.name.toLowerCase().includes(q) || g.slug.toLowerCase().includes(q)
     )
   })
 
@@ -81,7 +84,7 @@ export default function SuperAdminDashboard({
     })
   }
 
-  function renderGymSelector(actionButton: React.ReactNode, onSelectExtra?: () => void) {
+  function renderGymSelector(actionButton: React.ReactNode) {
     return (
       <div className="space-y-2.5">
         <div className="flex items-center gap-2">
@@ -108,10 +111,7 @@ export default function SuperAdminDashboard({
               <button
                 key={gym.id}
                 type="button"
-                onClick={() => {
-                  setSelectedGymId(gym.id)
-                  onSelectExtra?.()
-                }}
+                onClick={() => setSelectedGymId(gym.id)}
                 className={`shrink-0 px-3.5 py-2 rounded-full text-xs font-semibold border transition flex items-center gap-2 cursor-pointer ${
                   gym.id === selectedGymId
                     ? 'border-accent bg-accent/15 text-text-primary'
@@ -134,6 +134,7 @@ export default function SuperAdminDashboard({
   return (
     <div className="min-h-screen pb-16 bg-background text-text-primary">
       <Header />
+
       <main className="max-w-2xl mx-auto px-5 pt-6 space-y-5">
         {/* Hero Card */}
         <section className="rounded-[2rem] bg-surface border border-border overflow-hidden animate-fade-in-up">
@@ -168,7 +169,9 @@ export default function SuperAdminDashboard({
                 <Building2 className="w-3.5 h-3.5 text-accent" />
                 Academias
               </span>
-              <span className="metric-numeral text-2xl text-text-primary">{gyms.length}</span>
+              <span className="metric-numeral text-2xl text-text-primary">
+                {gyms.length}
+              </span>
             </div>
 
             <div className="p-4 flex flex-col gap-1">
@@ -176,7 +179,9 @@ export default function SuperAdminDashboard({
                 <CheckCircle2 className="w-3.5 h-3.5 text-accent" />
                 Ativas
               </span>
-              <span className="metric-numeral text-2xl text-text-primary">{activeGymsCount}</span>
+              <span className="metric-numeral text-2xl text-text-primary">
+                {activeGymsCount}
+              </span>
             </div>
 
             <div className="p-4 flex flex-col gap-1">
@@ -184,7 +189,9 @@ export default function SuperAdminDashboard({
                 <Users className="w-3.5 h-3.5 text-accent" />
                 Usuários
               </span>
-              <span className="metric-numeral text-2xl text-text-primary">{users.length}</span>
+              <span className="metric-numeral text-2xl text-text-primary">
+                {users.length}
+              </span>
             </div>
 
             <div className="p-4 flex flex-col gap-1">
@@ -192,7 +199,9 @@ export default function SuperAdminDashboard({
                 <Activity className="w-3.5 h-3.5 text-accent" />
                 Acessos
               </span>
-              <span className="metric-numeral text-2xl text-text-primary">{initialLogs.length}</span>
+              <span className="metric-numeral text-2xl text-text-primary">
+                {initialLogs.length}
+              </span>
             </div>
           </div>
         </section>
@@ -231,48 +240,31 @@ export default function SuperAdminDashboard({
             {renderGymSelector(
               <button
                 type="button"
-                onClick={() => setGymMode(gymMode === 'create' ? 'edit' : 'create')}
-                className={`shrink-0 px-3.5 py-2 rounded-full text-xs font-bold border flex items-center gap-1.5 transition cursor-pointer ${
-                  gymMode === 'create'
-                    ? 'bg-accent text-[#030407] border-accent'
-                    : 'bg-surface border-border text-text-primary hover:border-accent'
-                }`}
+                onClick={() => setIsCreateGymModalOpen(true)}
+                className="shrink-0 px-3.5 py-2 rounded-full text-xs font-black bg-accent text-[#030407] shadow-neon hover:brightness-110 flex items-center gap-1.5 transition cursor-pointer"
               >
-                {gymMode === 'create' ? (
-                  <>
-                    <Pencil className="w-3.5 h-3.5" />
-                    Editar
-                  </>
-                ) : (
-                  <>
-                    <Plus className="w-3.5 h-3.5" />
-                    Nova
-                  </>
-                )}
-              </button>,
-              () => setGymMode('edit')
+                <Plus className="w-3.5 h-3.5" />
+                Nova
+              </button>
             )}
 
-            {gymMode === 'create' ? (
-              <CreateGymForm
-                users={users}
-                onCreated={(newGym, ownerMembership) => {
-                  setGyms((prev) => [newGym, ...prev])
-                  if (ownerMembership) upsertMembershipState(ownerMembership)
-                  setSelectedGymId(newGym.id)
-                  setGymMode('edit')
-                }}
-              />
-            ) : selectedGym ? (
+            {selectedGym ? (
               <EditGymForm
                 gym={selectedGym}
                 users={users}
                 onUpdated={(updated) =>
-                  setGyms((prev) => prev.map((g) => (g.id === updated.id ? updated : g)))
+                  setGyms((prev) =>
+                    prev.map((g) => (g.id === updated.id ? updated : g))
+                  )
                 }
                 onOwnerMembershipUpdated={upsertMembershipState}
               />
-            ) : null}
+            ) : (
+              <p className="text-xs text-text-secondary text-center py-8">
+                Nenhuma academia selecionada. Clique em &ldquo;Nova&rdquo; para
+                cadastrar.
+              </p>
+            )}
           </div>
         )}
 
@@ -284,73 +276,53 @@ export default function SuperAdminDashboard({
                 type="button"
                 onClick={() => {
                   setEditingUserId(null)
-                  setUserMode(userMode === 'create' ? 'manage' : 'create')
+                  setIsCreateUserModalOpen(true)
                 }}
-                className={`shrink-0 px-3.5 py-2 rounded-full text-xs font-bold border flex items-center gap-1.5 transition cursor-pointer ${
-                  userMode === 'create'
-                    ? 'bg-accent text-[#030407] border-accent'
-                    : 'bg-surface border-border text-text-primary hover:border-accent'
-                }`}
+                className="shrink-0 px-3.5 py-2 rounded-full text-xs font-black bg-accent text-[#030407] shadow-neon hover:brightness-110 flex items-center gap-1.5 transition cursor-pointer"
               >
                 <UserPlus className="w-3.5 h-3.5" />
-                {userMode === 'create' ? 'Voltar' : 'Novo'}
+                Novo
               </button>
             )}
 
-            {userMode === 'create' ? (
-              <CreateUserForm
-                gymId={null}
+            {editingUser && (
+              <EditUserPanel
+                user={editingUser}
                 gyms={gyms}
-                onCreated={(newUser, newMembership) => {
+                memberships={memberships}
+                onClose={() => setEditingUserId(null)}
+                onUserUpdated={(updated) =>
                   setUsers((prev) =>
-                    prev.some((u) => u.id === newUser.id)
-                      ? prev
-                      : [{ ...newUser, email_confirmed: true }, ...prev]
+                    prev.map((u) =>
+                      u.id === updated.id
+                        ? { ...updated, email_confirmed: u.email_confirmed }
+                        : u
+                    )
                   )
-                  if (newMembership) upsertMembershipState(newMembership)
-                  setUserMode('manage')
-                }}
+                }
+                onMembershipUpserted={upsertMembershipState}
+                onMembershipDeleted={(membershipId) =>
+                  setMemberships((prev) =>
+                    prev.filter((m) => m.id !== membershipId)
+                  )
+                }
               />
-            ) : (
-              <>
-                {editingUser && (
-                  <EditUserPanel
-                    user={editingUser}
-                    gyms={gyms}
-                    memberships={memberships}
-                    onClose={() => setEditingUserId(null)}
-                    onUserUpdated={(updated) =>
-                      setUsers((prev) =>
-                        prev.map((u) =>
-                          u.id === updated.id
-                            ? { ...updated, email_confirmed: u.email_confirmed }
-                            : u
-                        )
-                      )
-                    }
-                    onMembershipUpserted={upsertMembershipState}
-                    onMembershipDeleted={(membershipId) =>
-                      setMemberships((prev) => prev.filter((m) => m.id !== membershipId))
-                    }
-                  />
-                )}
+            )}
 
-                {selectedGym && (
-                  <MemberPermissionsList
-                    gymId={selectedGym.id}
-                    gymSlug={selectedGym.slug}
-                    gymName={selectedGym.name}
-                    users={users}
-                    memberships={memberships}
-                    allGyms={gyms}
-                    onEditUser={(id) => {
-                      setEditingUserId(id)
-                      window.scrollTo({ top: 0, behavior: 'smooth' })
-                    }}
-                    onMembershipUpdated={upsertMembershipState}
-                  />
-                )}
-              </>
+            {selectedGym && (
+              <MemberPermissionsList
+                gymId={selectedGym.id}
+                gymSlug={selectedGym.slug}
+                gymName={selectedGym.name}
+                users={users}
+                memberships={memberships}
+                allGyms={gyms}
+                onEditUser={(id) => {
+                  setEditingUserId(id)
+                  window.scrollTo({ top: 0, behavior: 'smooth' })
+                }}
+                onMembershipUpdated={upsertMembershipState}
+              />
             )}
           </div>
         )}
@@ -362,6 +334,48 @@ export default function SuperAdminDashboard({
           </div>
         )}
       </main>
+
+      {/* Modal: Nova Academia */}
+      <CrudFormModal
+        isOpen={isCreateGymModalOpen}
+        title="Nova Academia"
+        subtitle="Cadastre uma nova unidade e vincule o responsável"
+        onClose={() => setIsCreateGymModalOpen(false)}
+        maxWidthClass="max-w-xl"
+      >
+        <CreateGymForm
+          users={users}
+          onCreated={(newGym, ownerMembership) => {
+            setGyms((prev) => [newGym, ...prev])
+            if (ownerMembership) upsertMembershipState(ownerMembership)
+            setSelectedGymId(newGym.id)
+            setIsCreateGymModalOpen(false)
+          }}
+        />
+      </CrudFormModal>
+
+      {/* Modal: Novo Usuário (cadastro direto, sem cobranças/planos) */}
+      <CrudFormModal
+        isOpen={isCreateUserModalOpen}
+        title="Novo Usuário"
+        subtitle="Cadastre nome, e-mail e acesso sem vincular planos ou valores"
+        onClose={() => setIsCreateUserModalOpen(false)}
+        maxWidthClass="max-w-xl"
+      >
+        <CreateUserForm
+          gymId={null}
+          gyms={gyms}
+          onCreated={(newUser, newMembership) => {
+            setUsers((prev) =>
+              prev.some((u) => u.id === newUser.id)
+                ? prev
+                : [{ ...newUser, email_confirmed: true }, ...prev]
+            )
+            if (newMembership) upsertMembershipState(newMembership)
+            setIsCreateUserModalOpen(false)
+          }}
+        />
+      </CrudFormModal>
     </div>
   )
 }
