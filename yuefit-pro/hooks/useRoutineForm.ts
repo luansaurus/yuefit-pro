@@ -14,6 +14,7 @@ export type DbExercise = {
 type UseRoutineFormOptions = {
   routineId?: string
   targetUserId?: string
+  extraTargetUserIds?: string[]
   gymId?: string
   redirectTo?: string
 }
@@ -22,7 +23,13 @@ export function useRoutineForm(options?: string | UseRoutineFormOptions) {
   const opts: UseRoutineFormOptions =
     typeof options === 'string' ? { routineId: options } : options || {}
 
-  const { routineId, targetUserId, gymId, redirectTo = '/routines' } = opts
+  const {
+    routineId,
+    targetUserId,
+    extraTargetUserIds = [],
+    gymId,
+    redirectTo = '/routines',
+  } = opts
 
   const router = useRouter()
   const isEditing = !!routineId
@@ -272,6 +279,8 @@ export function useRoutineForm(options?: string | UseRoutineFormOptions) {
         })),
       }))
 
+      let replicatedCount = 0
+
       if (targetUserId && gymId) {
         const { error } = await supabase.rpc('save_routine_for_student', {
           p_routine_id: (isEditing && routineId ? routineId : null) as unknown as string,
@@ -281,6 +290,32 @@ export function useRoutineForm(options?: string | UseRoutineFormOptions) {
           p_workouts: payload,
         })
         if (error) throw error
+
+        if (!isEditing && extraTargetUserIds.length > 0) {
+          const uniqueExtras = Array.from(
+            new Set(extraTargetUserIds.filter((id) => id !== targetUserId))
+          )
+
+          for (const extraId of uniqueExtras) {
+            const clonedPayload = payload.map((w) => ({
+              ...w,
+              id: 'temp-' + crypto.randomUUID(),
+            }))
+
+            const { error: extraError } = await supabase.rpc(
+              'save_routine_for_student',
+              {
+                p_routine_id: null as unknown as string,
+                p_target_user_id: extraId,
+                p_gym_id: gymId,
+                p_name: routineName,
+                p_workouts: clonedPayload,
+              }
+            )
+            if (extraError) throw extraError
+            replicatedCount += 1
+          }
+        }
       } else {
         const { error } = await supabase.rpc('save_routine', {
           p_routine_id: (isEditing && routineId ? routineId : null) as unknown as string,
@@ -290,7 +325,16 @@ export function useRoutineForm(options?: string | UseRoutineFormOptions) {
         if (error) throw error
       }
 
-      toast.success(isEditing ? 'Ficha atualizada!' : 'Ficha salva com sucesso!')
+      if (isEditing) {
+        toast.success('Ficha atualizada!')
+      } else if (replicatedCount > 0) {
+        toast.success(
+          `Ficha salva e replicada para ${replicatedCount + 1} alunos!`
+        )
+      } else {
+        toast.success('Ficha salva com sucesso!')
+      }
+
       router.push(redirectTo)
       router.refresh()
     } catch (error: any) {

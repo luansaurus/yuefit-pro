@@ -10,7 +10,9 @@ import {
   ChevronDown,
   ChevronRight,
   ClipboardList,
+  CreditCard,
   Dumbbell,
+  Layers,
   Loader2,
   Mail,
   MessageCircle,
@@ -31,10 +33,12 @@ import Header from '../Header'
 import StudentIntakeModal from '@/components/students/StudentIntakeModal'
 import TrainerSchedulePlansModal from '@/components/students/TrainerSchedulePlansModal'
 import EditStudentModal from '@/components/students/EditStudentModal'
+import BatchRoutinesTab from './BatchRoutinesTab'
 import type { GymPlanRow } from '@/components/students/GymPlanSelector'
 import type { TrainerBillingPlanRow } from '@/components/students/TrainerPlanScheduleSelector'
 import {
   DEFAULT_TRAINER_TIME_SLOTS,
+  TRAINER_WEEK_DAYS,
   getTrainerAvailabilitySummary,
 } from '@/lib/data/trainerAvailability'
 
@@ -47,9 +51,12 @@ export type TrainerStudentItem = {
   trainerId: string | null
   workoutsCount: number
   lastWorkoutAt: string | null
+  planName?: string | null
+  scheduleDays?: string[]
+  scheduleTime?: string | null
 }
 
-type MainSectionTab = 'students' | 'schedules_plans'
+type MainSectionTab = 'students' | 'batch_routines' | 'schedules_plans'
 type StudentSubTab = 'my_students' | 'available'
 
 const FALLBACK_GYM_PLANS: GymPlanRow[] = [
@@ -76,6 +83,20 @@ const FALLBACK_GYM_PLANS: GymPlanRow[] = [
   },
 ]
 
+function formatScheduleLabel(
+  days?: string[],
+  time?: string | null
+): string | null {
+  const dayLabels = (days || [])
+    .map((key) => TRAINER_WEEK_DAYS.find((d) => d.key === key)?.label || key)
+    .filter(Boolean)
+
+  if (dayLabels.length === 0 && !time) return null
+  if (dayLabels.length > 0 && time) return `${dayLabels.join(', ')} às ${time}`
+  if (dayLabels.length > 0) return dayLabels.join(', ')
+  return `Horário: ${time}`
+}
+
 export default function TrainerDashboard({
   gymId,
   gymName,
@@ -98,7 +119,7 @@ export default function TrainerDashboard({
   const supabase = createClient()
   const toast = useToast()
 
-  // Aba principal: "Alunos" (padrão) e "Planos e Horários"
+  // Abas principais: "Alunos" (padrão), "Fichas em Lote" e "Planos e Horários"
   const [mainTab, setMainTab] = useState<MainSectionTab>('students')
 
   // Dentro da aba "Alunos": abre com "Pesquisar" ativo e "Meus" selecionado
@@ -198,7 +219,9 @@ export default function TrainerDashboard({
   async function refreshTrainerPlans() {
     const { data, error } = await supabase
       .from('billing_plans')
-      .select('id, gym_id, trainer_id, name, amount, billing_cycle_days, days_per_week, description, is_active')
+      .select(
+        'id, gym_id, trainer_id, name, amount, billing_cycle_days, days_per_week, description, is_active'
+      )
       .eq('gym_id', gymId)
       .eq('trainer_id', currentTrainerId)
       .eq('is_active', true)
@@ -378,25 +401,40 @@ export default function TrainerDashboard({
           </div>
         </section>
 
-        {/* Seletor de Abas Principais: "Alunos" e "Planos e Horários" */}
+        {/* Seletor de Abas Principais: "Alunos", "Fichas em Lote" e "Planos e Horários" */}
         <div
           role="tablist"
           aria-label="Seções da área do personal"
-          className="grid grid-cols-2 gap-1.5 p-1.5 rounded-full bg-surface border border-border"
+          className="grid grid-cols-3 gap-1.5 p-1.5 rounded-full bg-surface border border-border"
         >
           <button
             type="button"
             role="tab"
             aria-selected={mainTab === 'students'}
             onClick={() => setMainTab('students')}
-            className={`py-2.5 px-4 rounded-full text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer ${
+            className={`py-2.5 px-3 rounded-full text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
               mainTab === 'students'
                 ? 'bg-accent text-[#030407]'
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
-            <Users className="w-4 h-4" />
-            Alunos
+            <Users className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Alunos</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mainTab === 'batch_routines'}
+            onClick={() => setMainTab('batch_routines')}
+            className={`py-2.5 px-3 rounded-full text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+              mainTab === 'batch_routines'
+                ? 'bg-accent text-[#030407]'
+                : 'text-text-secondary hover:text-text-primary'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Fichas em Lote</span>
           </button>
 
           <button
@@ -407,19 +445,19 @@ export default function TrainerDashboard({
               refreshOccupiedSlots()
               setMainTab('schedules_plans')
             }}
-            className={`py-2.5 px-4 rounded-full text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer ${
+            className={`py-2.5 px-3 rounded-full text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
               mainTab === 'schedules_plans'
                 ? 'bg-accent text-[#030407]'
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
-            <CalendarClock className="w-4 h-4" />
-            Planos e Horários
+            <CalendarClock className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Planos</span>
           </button>
         </div>
 
         {/* ABA 1: ALUNOS */}
-        {mainTab === 'students' ? (
+        {mainTab === 'students' && (
           <section className="rounded-[2rem] bg-surface border border-border p-5 sm:p-6 space-y-4 animate-fade-in-up">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div className="flex items-center gap-2 flex-wrap">
@@ -516,6 +554,10 @@ export default function TrainerDashboard({
                       const isBusy = busyStudentId === student.userId
                       const isExpanded = !!expandedIds[student.userId]
                       const isMine = student.trainerId === currentTrainerId
+                      const scheduleLabel = formatScheduleLabel(
+                        student.scheduleDays,
+                        student.scheduleTime
+                      )
 
                       return (
                         <div
@@ -615,18 +657,40 @@ export default function TrainerDashboard({
                           {isExpanded && (
                             <div className="px-4 pb-4 pt-3 border-t border-border bg-surface/50 text-xs text-text-secondary space-y-1.5">
                               <p className="flex items-center gap-2">
+                                <CreditCard className="w-3.5 h-3.5 text-accent shrink-0" />
+                                <span>
+                                  Plano:{' '}
+                                  <strong className="text-text-primary">
+                                    {student.planName || 'Sem plano vinculado'}
+                                  </strong>
+                                </span>
+                              </p>
+                              <p className="flex items-center gap-2">
+                                <CalendarClock className="w-3.5 h-3.5 text-accent shrink-0" />
+                                <span>
+                                  Dias e horário:{' '}
+                                  <strong className="text-text-primary">
+                                    {scheduleLabel || 'Não definido'}
+                                  </strong>
+                                </span>
+                              </p>
+                              <p className="flex items-center gap-2">
                                 <Mail className="w-3.5 h-3.5 text-accent shrink-0" />
-                                <span>{student.email || 'E-mail não informado'}</span>
+                                <span>
+                                  {student.email || 'E-mail não informado'}
+                                </span>
                               </p>
                               <p className="flex items-center gap-2">
                                 <Phone className="w-3.5 h-3.5 text-accent shrink-0" />
-                                <span>{student.phone || 'Telefone não informado'}</span>
+                                <span>
+                                  {student.phone || 'Telefone não informado'}
+                                </span>
                               </p>
                               <p className="flex items-center gap-2">
                                 <Activity className="w-3.5 h-3.5 text-accent shrink-0" />
                                 <span>
-                                  Total de treinos registrados: {student.workoutsCount}{' '}
-                                  • Último treino:{' '}
+                                  Total de treinos registrados:{' '}
+                                  {student.workoutsCount} • Último treino:{' '}
                                   {formatLastWorkout(student.lastWorkoutAt)}
                                 </span>
                               </p>
@@ -640,8 +704,15 @@ export default function TrainerDashboard({
               </div>
             )}
           </section>
-        ) : (
-          /* ABA 2: PLANOS E HORÁRIOS */
+        )}
+
+        {/* ABA 2: FICHAS EM LOTE */}
+        {mainTab === 'batch_routines' && (
+          <BatchRoutinesTab gymId={gymId} students={myStudents} />
+        )}
+
+        {/* ABA 3: PLANOS E HORÁRIOS */}
+        {mainTab === 'schedules_plans' && (
           <section className="rounded-[2rem] bg-surface border border-border p-5 sm:p-6 space-y-4 animate-fade-in-up">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div>
@@ -671,9 +742,13 @@ export default function TrainerDashboard({
                   className="p-3.5 rounded-2xl border border-border bg-background/60 flex items-center justify-between gap-3 text-xs"
                 >
                   <div className="min-w-0">
-                    <p className="font-bold text-text-primary truncate">{plan.name}</p>
+                    <p className="font-bold text-text-primary truncate">
+                      {plan.name}
+                    </p>
                     <p className="text-[11px] text-text-secondary">
-                      {plan.days_per_week ? `${plan.days_per_week}x/semana • ` : ''}
+                      {plan.days_per_week
+                        ? `${plan.days_per_week}x/semana • `
+                        : ''}
                       Ciclo {plan.billing_cycle_days} dias
                     </p>
                   </div>

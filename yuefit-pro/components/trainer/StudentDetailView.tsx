@@ -8,6 +8,7 @@ import {
   CalendarDays,
   ChevronDown,
   ChevronUp,
+  Copy,
   Dumbbell,
   Loader2,
   MessageCircle,
@@ -30,6 +31,7 @@ import WeightChart from '@/components/WeightChart'
 import AddAssessmentButton, { type AssessmentRow } from './AddAssessmentButton'
 import StudentFinancialTab, { type InvoiceRow } from './StudentFinancialTab'
 import StudentContractsSection, { type ContractRow } from './StudentContractsSection'
+import ReplicateRoutineModal from './ReplicateRoutineModal'
 import Header from '../Header'
 
 type StudentInfo = {
@@ -116,6 +118,8 @@ export default function StudentDetailView({
   const [assessments, setAssessments] = useState<AssessmentRow[]>(initialAssessments)
   const [expandedWorkoutId, setExpandedWorkoutId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [routineToReplicate, setRoutineToReplicate] =
+    useState<RoutineWithWorkouts | null>(null)
 
   const liveChartData =
     assessments.length > 0
@@ -190,10 +194,10 @@ export default function StudentDetailView({
       .filter(Boolean)
   }
 
-return (
-  <div className="min-h-screen pb-28 md:pb-12 bg-background text-text-primary">
-    <Header />
-    <main className="max-w-2xl mx-auto px-5 pt-6 space-y-5">
+  return (
+    <div className="min-h-screen pb-28 md:pb-12 bg-background text-text-primary">
+      <Header />
+      <main className="max-w-2xl mx-auto px-5 pt-6 space-y-5">
         {/* Topo */}
         <div className="flex items-center justify-between">
           <Link
@@ -380,6 +384,17 @@ return (
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">
+                        {gymId && (
+                          <button
+                            type="button"
+                            onClick={() => setRoutineToReplicate(routine)}
+                            className="p-2 rounded-lg text-text-secondary hover:text-accent hover:bg-accent/10 transition cursor-pointer shrink-0"
+                            title="Replicar ficha para outros alunos"
+                          >
+                            <Copy className="w-4 h-4" />
+                          </button>
+                        )}
+
                         <Link
                           href={`/${gymSlug}/trainer/students/${student.id}/routines/${routine.id}/edit`}
                           className="p-2 rounded-lg text-text-secondary hover:text-accent hover:bg-accent/10 transition shrink-0"
@@ -664,6 +679,14 @@ return (
           </div>
         )}
       </main>
+
+      <ReplicateRoutineModal
+        isOpen={Boolean(routineToReplicate)}
+        onClose={() => setRoutineToReplicate(null)}
+        gymId={gymId}
+        currentStudentId={student.id}
+        routine={routineToReplicate}
+      />
     </div>
   )
 }

@@ -1,25 +1,37 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import {
   ArrowLeft,
   CheckCircle2,
+  CheckSquare,
+  ChevronDown,
   Dumbbell,
   FolderOpen,
   Loader2,
   Plus,
+  Search,
   Sparkles,
+  Square,
   Trash2,
+  Users,
   X,
 } from 'lucide-react'
 import { WEEK_DAYS_SHORT } from '@/lib/constants'
+import { createClient } from '@/lib/supabase/client'
 import { useOptionalGym } from '@/contexts/GymContext'
 import { useRoutineForm } from '@/hooks/useRoutineForm'
 import ImportRoutineModal from '@/components/routine/ImportRoutineModal'
 import WorkoutTabs from '@/components/routine/WorkoutTabs'
 import ExerciseEditor from '@/components/routine/ExerciseEditor'
 import PageSkeleton from './ui/PageSkeleton'
+
+type ExtraStudentOption = {
+  id: string
+  name: string
+  email: string | null
+}
 
 export default function RoutineForm({
   routineId,
@@ -39,6 +51,12 @@ export default function RoutineForm({
   const gymCtx = useOptionalGym()
   const resolvedBackHref =
     backHref || (gymCtx ? gymCtx.gymPath('/student/routines') : '/routines')
+
+  const [extraStudentIds, setExtraStudentIds] = useState<string[]>([])
+  const [availableStudents, setAvailableStudents] = useState<ExtraStudentOption[]>([])
+  const [loadingExtraStudents, setLoadingExtraStudents] = useState(false)
+  const [showExtraStudents, setShowExtraStudents] = useState(false)
+  const [studentSearch, setStudentSearch] = useState('')
 
   const {
     isEditing,
@@ -68,6 +86,7 @@ export default function RoutineForm({
   } = useRoutineForm({
     routineId,
     targetUserId,
+    extraTargetUserIds: extraStudentIds,
     gymId,
     redirectTo: redirectTo || resolvedBackHref,
   })
@@ -75,6 +94,77 @@ export default function RoutineForm({
   const [showImportModal, setShowImportModal] = useState(false)
   const [importedBanner, setImportedBanner] = useState(false)
   const [activeSearchId, setActiveSearchId] = useState<string | null>(null)
+
+  const canAssignMultiple = !isEditing && Boolean(targetUserId && gymId)
+
+useEffect(() => {
+    if (!canAssignMultiple || !gymId || !targetUserId) return
+    const currentGymId = gymId
+    const currentTargetUserId = targetUserId
+    let active = true
+
+    async function loadOtherStudents() {
+      setLoadingExtraStudents(true)
+      const supabase = createClient()
+
+      const { data: members } = await supabase
+        .from('gym_members')
+        .select('user_id')
+        .eq('gym_id', currentGymId)
+        .eq('is_student', true)
+
+      const ids = (members || [])
+        .map((m) => m.user_id)
+        .filter((id) => id !== currentTargetUserId)
+
+      if (!active) return
+
+      if (ids.length === 0) {
+        setAvailableStudents([])
+        setLoadingExtraStudents(false)
+        return
+      }
+
+      const { data: usersData } = await supabase
+        .from('users')
+        .select('id, name, email')
+        .in('id', ids)
+
+      if (!active) return
+
+      const sorted = ((usersData || []) as ExtraStudentOption[]).sort((a, b) =>
+        a.name.localeCompare(b.name)
+      )
+      setAvailableStudents(sorted)
+      setLoadingExtraStudents(false)
+    }
+
+    loadOtherStudents()
+    return () => {
+      active = false
+    }
+  }, [canAssignMultiple, gymId, targetUserId])
+
+  const filteredExtraStudents = useMemo(() => {
+    const q = studentSearch.trim().toLowerCase()
+    if (!q) return availableStudents
+    return availableStudents.filter(
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        (s.email || '').toLowerCase().includes(q)
+    )
+  }, [availableStudents, studentSearch])
+
+  function toggleExtraStudent(id: string) {
+    setExtraStudentIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    )
+  }
+
+  function handleSelectAllFilteredStudents() {
+    const ids = filteredExtraStudents.map((s) => s.id)
+    setExtraStudentIds((prev) => Array.from(new Set([...prev, ...ids])))
+  }
 
   if (fetching) return <PageSkeleton variant="form" />
 
@@ -176,6 +266,132 @@ export default function RoutineForm({
               className="w-full bg-transparent text-2xl font-heading font-bold text-text-primary placeholder:text-text-secondary/30 focus:outline-none"
             />
           </div>
+
+          {/* Atribuir também a outros alunos (opcional, cópia independente) */}
+          {canAssignMultiple && (
+            <div className="rounded-[2rem] bg-surface border border-border overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowExtraStudents((prev) => !prev)}
+                className="w-full p-5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-surface-hover/40 transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-2xl bg-accent/15 text-accent flex items-center justify-center shrink-0">
+                    <Users className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-heading font-bold text-text-primary flex items-center gap-2 flex-wrap">
+                      Atribuir também a outros alunos
+                      {extraStudentIds.length > 0 && (
+                        <span className="px-2 py-0.5 rounded-full bg-accent text-[#030407] text-[10px] font-black">
+                          +{extraStudentIds.length}
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-xs text-text-secondary truncate mt-0.5">
+                      Opcional — cada aluno recebe uma cópia independente
+                    </p>
+                  </div>
+                </div>
+                <ChevronDown
+                  className={`w-4 h-4 text-text-secondary shrink-0 transition-transform ${
+                    showExtraStudents ? 'rotate-180 text-accent' : ''
+                  }`}
+                />
+              </button>
+
+              {showExtraStudents && (
+                <div className="px-5 pb-5 pt-2 border-t border-border/60 space-y-3">
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-text-secondary absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={studentSearch}
+                      onChange={(e) => setStudentSearch(e.target.value)}
+                      placeholder="Buscar aluno por nome ou e-mail..."
+                      className="w-full rounded-full border border-border bg-background pl-9 pr-4 py-2 text-xs outline-none focus:border-accent"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleSelectAllFilteredStudents}
+                        disabled={filteredExtraStudents.length === 0}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent/15 border border-accent/30 text-accent text-[11px] font-bold hover:bg-accent/25 transition cursor-pointer disabled:opacity-50"
+                      >
+                        <CheckSquare className="w-3.5 h-3.5" />
+                        Selecionar todos
+                      </button>
+
+                      {extraStudentIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setExtraStudentIds([])}
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-background border border-border text-text-secondary hover:text-text-primary text-[11px] font-bold transition cursor-pointer"
+                        >
+                          <Square className="w-3.5 h-3.5" />
+                          Limpar
+                        </button>
+                      )}
+                    </div>
+
+                    <span className="text-[11px] text-text-secondary">
+                      Selecionados:{' '}
+                      <strong className="text-accent">
+                        {extraStudentIds.length}
+                      </strong>
+                    </span>
+                  </div>
+
+                  <div className="max-h-52 overflow-y-auto space-y-1.5 pr-1">
+                    {loadingExtraStudents ? (
+                      <div className="py-5 flex items-center justify-center gap-2 text-xs text-text-secondary">
+                        <Loader2 className="w-4 h-4 animate-spin text-accent" />
+                        Carregando alunos...
+                      </div>
+                    ) : filteredExtraStudents.length === 0 ? (
+                      <p className="py-4 text-center text-xs text-text-secondary">
+                        Nenhum outro aluno encontrado nesta academia.
+                      </p>
+                    ) : (
+                      filteredExtraStudents.map((st) => {
+                        const checked = extraStudentIds.includes(st.id)
+                        return (
+                          <label
+                            key={st.id}
+                            className={`p-2.5 rounded-xl border flex items-center gap-3 cursor-pointer transition ${
+                              checked
+                                ? 'border-accent/50 bg-accent/10'
+                                : 'border-border bg-background/60 hover:border-white/20'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleExtraStudent(st.id)}
+                              className="rounded accent-accent shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-text-primary truncate">
+                                {st.name}
+                              </p>
+                              {st.email && (
+                                <p className="text-[11px] text-text-secondary truncate">
+                                  {st.email}
+                                </p>
+                              )}
+                            </div>
+                          </label>
+                        )
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           <WorkoutTabs
             workouts={workouts}
@@ -295,7 +511,11 @@ export default function RoutineForm({
             ) : (
               <>
                 <CheckCircle2 className="w-5 h-5 stroke-[2.5]" />
-                {isEditing ? 'Salvar Alterações' : 'Finalizar e Salvar'}
+                {isEditing
+                  ? 'Salvar Alterações'
+                  : extraStudentIds.length > 0
+                  ? `Salvar para ${extraStudentIds.length + 1} Alunos`
+                  : 'Finalizar e Salvar'}
               </>
             )}
           </button>
