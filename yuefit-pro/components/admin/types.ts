@@ -53,6 +53,7 @@ export type GymRow = {
   logo_url: string | null
   primary_color: string | null
   secondary_color?: string | null
+  owner_id?: string | null
   is_active: boolean
   settings?: Json | Record<string, unknown> | null
   business_info?: GymBusinessInfo | Json | null
