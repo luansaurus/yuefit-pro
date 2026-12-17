@@ -1,7 +1,14 @@
 import { connection } from 'next/server'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { Activity, ArrowUpRight, Plus, Sparkles, Wallet } from 'lucide-react'
+import {
+  Activity,
+  ArrowUpRight,
+  Plus,
+  Sparkles,
+  Users,
+  Wallet,
+} from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { getUserProfile } from '@/lib/data/users'
 import { getActiveRoutine } from '@/lib/data/routines'
@@ -78,6 +85,7 @@ export default async function Dashboard({
     { count: pendingInvoicesCount },
     { count: pendingContractsCount },
     { data: gymData },
+    { data: membershipData },
     userGyms,
   ] = await Promise.all([
     supabase
@@ -95,6 +103,13 @@ export default async function Dashboard({
       .select('id, name, settings, business_info')
       .eq('slug', slug)
       .maybeSingle(),
+    supabase
+      .from('gym_members')
+      .select('is_personal, gyms!inner(slug)')
+      .eq('user_id', user.id)
+      .eq('gyms.slug', slug)
+      .eq('status', 'active')
+      .maybeSingle(),
     getUserGymsForSwitcher(supabase, user.id),
   ])
 
@@ -102,6 +117,7 @@ export default async function Dashboard({
   const gymSettings = (gymData?.settings || {}) as Record<string, boolean>
   const hasFinancialModule = gymSettings.enable_financial !== false
   const businessInfo = (gymData?.business_info || {}) as GymBusinessInfo
+  const isPersonal = Boolean(membershipData?.is_personal)
 
   // Agrupa sessões concluídas por dia (YYYY-MM-DD)
   const sessionsByDay = new Map<string, WeekSessionItem[]>()
@@ -215,6 +231,30 @@ export default async function Dashboard({
             businessInfo={businessInfo}
             gyms={userGyms}
           />
+
+          {/* Atalho direto do Personal para iniciar treinos de alunos ou aulas coletivas */}
+          {isPersonal && (
+            <Link
+              href={`/${slug}/student/workout/start`}
+              className="mb-5 p-4 rounded-3xl bg-surface border border-accent/40 hover:border-accent transition-all flex items-center justify-between gap-3 group animate-fade-in-up"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-11 h-11 rounded-2xl bg-accent text-[#030407] flex items-center justify-center shrink-0 shadow-neon">
+                  <Users className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-heading font-bold text-text-primary">
+                    Treinar Alunos &amp; Aulas
+                  </p>
+                  <p className="text-xs text-text-secondary truncate mt-0.5">
+                    Acompanhe cargas dos alunos ou marque presença em HIIT / FitDance
+                  </p>
+                </div>
+              </div>
+
+              <ArrowUpRight className="w-5 h-5 text-accent group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform shrink-0" />
+            </Link>
+          )}
 
           {latestRoutine ? (
             <div className="space-y-5">
