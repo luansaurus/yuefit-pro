@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import type { EmailOtpType } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 
 function isSafeInternalPath(path: string | null): path is string {
@@ -8,6 +9,8 @@ function isSafeInternalPath(path: string | null): path is string {
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url)
   const code = requestUrl.searchParams.get('code')
+  const tokenHash = requestUrl.searchParams.get('token_hash')
+  const otpType = requestUrl.searchParams.get('type') as EmailOtpType | null
   const nextParam = requestUrl.searchParams.get('next')
   const origin = requestUrl.origin
 
@@ -16,7 +19,15 @@ export async function GET(request: Request) {
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code)
     if (error) {
-      return NextResponse.redirect(`${origin}/login?error=auth_callback`)
+      return NextResponse.redirect(`${origin}/?error=auth_callback`)
+    }
+  } else if (tokenHash && otpType) {
+    const { error } = await supabase.auth.verifyOtp({
+      token_hash: tokenHash,
+      type: otpType,
+    })
+    if (error) {
+      return NextResponse.redirect(`${origin}/?error=auth_callback`)
     }
   }
 
@@ -25,7 +36,10 @@ export async function GET(request: Request) {
   } = await supabase.auth.getUser()
 
   if (!user) {
-    return NextResponse.redirect(`${origin}/login`)
+    if (isSafeInternalPath(nextParam) && nextParam.includes('/login')) {
+      return NextResponse.redirect(`${origin}${nextParam}`)
+    }
+    return NextResponse.redirect(`${origin}/`)
   }
 
   // 1. Se veio um destino específico válido e não genérico (/demo), respeita
@@ -40,7 +54,6 @@ export async function GET(request: Request) {
     .eq('id', user.id)
     .maybeSingle()
 
-  // Tenta resolver pela última academia acessada
   if (userRow?.last_gym_id) {
     const [{ data: lastGym }, { data: membership }] = await Promise.all([
       supabase
@@ -83,7 +96,6 @@ export async function GET(request: Request) {
       .maybeSingle()
 
     if (gym?.slug && gym.is_active) {
-      // Atualiza last_gym_id para os próximos acessos
       await supabase
         .from('users')
         .update({ last_gym_id: primary.gym_id })
@@ -102,10 +114,10 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${origin}/super-admin`)
   }
 
-  // 5. Fallback caso venha um next=/demo explícito ou usuário sem academia
+  // 5. Fallback seguro
   if (isSafeInternalPath(nextParam) && nextParam !== '/') {
     return NextResponse.redirect(`${origin}${nextParam}`)
   }
 
-  return NextResponse.redirect(`${origin}/demo/login`)
+  return NextResponse.redirect(`${origin}/`)
 }

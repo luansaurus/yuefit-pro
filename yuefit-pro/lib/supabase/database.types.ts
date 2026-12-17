@@ -140,39 +140,57 @@ export type Database = {
       gym_members: {
         Row: {
           created_at: string | null
+          goal: string | null
           gym_id: string
+          gym_plan_id: string | null
           id: string
           is_admin: boolean
           is_personal: boolean
           is_student: boolean
+          notes: string | null
           role: string
+          schedule_days: string[] | null
+          schedule_time: string | null
           status: string
           trainer_id: string | null
+          trainer_plan_id: string | null
           user_id: string
         }
         ComputedFields: never
         Insert: {
           created_at?: string | null
+          goal?: string | null
           gym_id: string
+          gym_plan_id?: string | null
           id?: string
           is_admin?: boolean
           is_personal?: boolean
           is_student?: boolean
+          notes?: string | null
           role?: string
+          schedule_days?: string[] | null
+          schedule_time?: string | null
           status?: string
           trainer_id?: string | null
+          trainer_plan_id?: string | null
           user_id: string
         }
         Update: {
           created_at?: string | null
+          goal?: string | null
           gym_id?: string
+          gym_plan_id?: string | null
           id?: string
           is_admin?: boolean
           is_personal?: boolean
           is_student?: boolean
+          notes?: string | null
           role?: string
+          schedule_days?: string[] | null
+          schedule_time?: string | null
           status?: string
           trainer_id?: string | null
+          trainer_plan_id?: string | null
           user_id?: string
         }
         Relationships: [
@@ -184,10 +202,24 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "gym_members_gym_plan_id_fkey"
+            columns: ["gym_plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "gym_members_trainer_id_fkey"
             columns: ["trainer_id"]
             isOneToOne: false
             referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gym_members_trainer_plan_id_fkey"
+            columns: ["trainer_plan_id"]
+            isOneToOne: false
+            referencedRelation: "billing_plans"
             referencedColumns: ["id"]
           },
           {
@@ -773,6 +805,8 @@ export type Database = {
         Row: {
           avatar_url: string | null
           created_at: string | null
+          default_goal: string | null
+          default_notes: string | null
           email: string | null
           id: string
           invite_token: string | null
@@ -782,11 +816,14 @@ export type Database = {
           onboarding_completed: boolean
           partner_id: string | null
           phone: string | null
+          status: boolean | null
         }
         ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string | null
+          default_goal?: string | null
+          default_notes?: string | null
           email?: string | null
           id?: string
           invite_token?: string | null
@@ -796,10 +833,13 @@ export type Database = {
           onboarding_completed?: boolean
           partner_id?: string | null
           phone?: string | null
+          status?: boolean | null
         }
         Update: {
           avatar_url?: string | null
           created_at?: string | null
+          default_goal?: string | null
+          default_notes?: string | null
           email?: string | null
           id?: string
           invite_token?: string | null
@@ -809,6 +849,7 @@ export type Database = {
           onboarding_completed?: boolean
           partner_id?: string | null
           phone?: string | null
+          status?: boolean | null
         }
         Relationships: [
           {

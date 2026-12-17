@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import {
   ArrowLeft,
   CheckCircle2,
@@ -11,10 +12,12 @@ import {
   Pencil,
   Play,
   Timer,
+  UserCheck,
   Users,
   X,
 } from 'lucide-react'
 import PageSkeleton from '@/components/ui/PageSkeleton'
+import { useOptionalGym } from '@/contexts/GymContext'
 import { useWorkoutSession } from '@/hooks/useWorkoutSession'
 import ActiveWorkoutSkeleton from './ActiveWorkoutSkeleton'
 import ExerciseCard from './ExerciseCard'
@@ -23,6 +26,21 @@ import WorkoutTimerModal from './WorkoutTimerModal'
 import CardioModal from './CardioModal'
 
 export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
+  const searchParams = useSearchParams()
+  const gymCtx = useOptionalGym()
+
+  const targetStudentId = searchParams.get('studentId')
+  const targetStudentName = searchParams.get('studentName')
+  const isTrainerTrackingStudent = Boolean(targetStudentId)
+
+  const backHref = isTrainerTrackingStudent
+    ? gymCtx
+      ? gymCtx.gymPath('/student/workout/start')
+      : '/workout/start'
+    : gymCtx
+      ? gymCtx.gymPath('/student')
+      : '/'
+
   const {
     loading,
     starting,
@@ -57,7 +75,10 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
     toggleUnlockReps,
     toggleUnlockSet,
     moveExercise,
-  } = useWorkoutSession(workoutId)
+  } = useWorkoutSession(workoutId, {
+    targetUserId: targetStudentId,
+    redirectTo: backHref,
+  })
 
   const [expandedExercises, setExpandedExercises] = useState<Record<string, boolean>>({})
   const [showCancelModal, setShowCancelModal] = useState(false)
@@ -74,7 +95,7 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
       setShowTimerModal(false)
       setShowCardioModal(false)
     }
-  }, [workoutId])
+  }, [workoutId, targetStudentId])
 
   const toggleExercise = (exerciseId: string) => {
     setExpandedExercises((prev) => ({
@@ -118,7 +139,7 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
           Treino não encontrado.
         </p>
         <Link
-          href="/workout/start"
+          href={backHref}
           className="px-5 py-2.5 rounded-full bg-accent text-[#030407] font-black text-xs shadow-neon"
         >
           Voltar para seleção
@@ -130,7 +151,8 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
   const totalExercises = workout.exercises.length
   const savedCount = workout.exercises.filter((ex) => savedExercises[ex.id]).length
   const progressPct = totalExercises > 0 ? Math.round((savedCount / totalExercises) * 100) : 0
-  const hasSavedCardio = hasCardio && cardioType.trim().length > 0 && parseInt(cardioMinutes, 10) > 0
+  const hasSavedCardio =
+    hasCardio && cardioType.trim().length > 0 && parseInt(cardioMinutes, 10) > 0
 
   return (
     <div className="min-h-screen bg-background text-text-primary pb-32 relative selection:bg-accent/30 selection:text-accent overflow-x-clip">
@@ -172,9 +194,9 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
           <div className="max-w-xl mx-auto px-5 h-full flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <Link
-                href="/"
-                title="Voltar ao início (mantém o treino em andamento)"
-                aria-label="Voltar ao início"
+                href={backHref}
+                title="Voltar (mantém o treino em andamento)"
+                aria-label="Voltar"
                 className="p-2 rounded-full bg-surface border border-border text-text-secondary hover:text-text-primary hover:border-white/15 active:scale-95 transition-all shrink-0"
               >
                 <ArrowLeft className="w-4 h-4" />
@@ -209,7 +231,26 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
           </div>
         </header>
 
-        <main className="max-w-xl mx-auto px-5 mt-6">
+        <main className="max-w-xl mx-auto px-5 mt-6 space-y-5">
+          {/* Banner de acompanhamento do Personal */}
+          {isTrainerTrackingStudent && (
+            <div className="rounded-2xl bg-accent/15 border border-accent/40 px-4 py-3 flex items-center justify-between gap-3 animate-fade-in-up">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-xl bg-accent text-[#030407] flex items-center justify-center shrink-0">
+                  <UserCheck className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-accent">
+                    Modo Personal
+                  </p>
+                  <p className="text-xs sm:text-sm font-bold text-text-primary truncate">
+                    Acompanhando treino de {targetStudentName || 'Aluno'}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
           {starting ? (
             <ActiveWorkoutSkeleton count={Math.min(totalExercises || 4, 6)} />
           ) : !sessionId ? (
@@ -230,8 +271,10 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
                   </h2>
                   <p className="text-xs sm:text-sm text-text-secondary">
                     {existingSessionId
-                      ? 'Você já tem séries em aberto para este treino. Continue de onde parou.'
-                      : 'Configure o modo dupla abaixo e inicie o registro das séries.'}
+                      ? 'Já existem séries em aberto para este treino. Continue de onde parou.'
+                      : isTrainerTrackingStudent
+                        ? `As cargas anteriores de ${targetStudentName || 'seu aluno'} serão carregadas automaticamente.`
+                        : 'Configure o modo dupla abaixo e inicie o registro das séries.'}
                   </p>
                 </div>
 

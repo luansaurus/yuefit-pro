@@ -37,6 +37,11 @@ type LogRow = {
   is_partner: boolean
 }
 
+type UseWorkoutSessionOptions = {
+  targetUserId?: string | null
+  redirectTo?: string
+}
+
 function hasPersistedLogsForExercise(
   exerciseLogIds: Record<number, SetLogIds> | undefined
 ): boolean {
@@ -46,7 +51,13 @@ function hasPersistedLogsForExercise(
   )
 }
 
-export function useWorkoutSession(workoutId: string) {
+export function useWorkoutSession(
+  workoutId: string,
+  options?: UseWorkoutSessionOptions
+) {
+  const targetUserId = options?.targetUserId || null
+  const redirectTo = options?.redirectTo || '/'
+
   const router = useRouter()
   const supabase = createClient()
   const toast = useToast()
@@ -98,6 +109,8 @@ export function useWorkoutSession(workoutId: string) {
       } = await supabase.auth.getUser()
       if (!user || !active) return
 
+      const effectiveUserId = targetUserId || user.id
+
       const workoutData = await getWorkoutWithExercises(supabase, workoutId)
       if (!active) return
 
@@ -114,7 +127,7 @@ export function useWorkoutSession(workoutId: string) {
         sessionId: openId,
         loadedLogs,
         loadedLogIds,
-      } = await getOpenSession(supabase, workoutId, user.id)
+      } = await getOpenSession(supabase, workoutId, effectiveUserId)
       if (!active) return
 
       if (openId) {
@@ -122,7 +135,12 @@ export function useWorkoutSession(workoutId: string) {
       }
 
       const exerciseIds = workoutData.exercises.map((e) => e.id)
-      const lastLogsRecord = await getLastLogsByExercise(supabase, exerciseIds, user.id, openId)
+      const lastLogsRecord = await getLastLogsByExercise(
+        supabase,
+        exerciseIds,
+        effectiveUserId,
+        openId
+      )
       if (!active) return
 
       setPreviousLogs(lastLogsRecord)
@@ -167,7 +185,7 @@ export function useWorkoutSession(workoutId: string) {
       setStarting(false)
       setSaving(false)
     }
-  }, [workoutId, supabase])
+  }, [workoutId, targetUserId, supabase])
 
   const handleStartWorkout = async () => {
     if (!workout || starting) return
@@ -187,9 +205,11 @@ export function useWorkoutSession(workoutId: string) {
       return
     }
 
+    const effectiveUserId = targetUserId || user.id
+
     const { data, error } = await supabase
       .from('workout_sessions')
-      .insert({ user_id: user.id, workout_id: workoutId })
+      .insert({ user_id: effectiveUserId, workout_id: workoutId })
       .select('id')
       .single()
 
@@ -205,7 +225,7 @@ export function useWorkoutSession(workoutId: string) {
   const handleCancelWorkout = async (): Promise<boolean> => {
     if (!sessionId) {
       setCanceling(false)
-      router.replace('/')
+      router.replace(redirectTo)
       router.refresh()
       return true
     }
@@ -227,12 +247,17 @@ export function useWorkoutSession(workoutId: string) {
     setExistingSessionId(null)
     setSavedExercises({})
     setCanceling(false)
-    router.replace('/')
+    router.replace(redirectTo)
     router.refresh()
     return true
   }
 
-  const updateLog = (exerciseId: string, setIndex: number, field: keyof SetLog, value: string) => {
+  const updateLog = (
+    exerciseId: string,
+    setIndex: number,
+    field: keyof SetLog,
+    value: string
+  ) => {
     if (savedExercises[exerciseId]) return
     const exercise = workout?.exercises.find((e) => e.id === exerciseId)
     const totalSets = exercise?.target_sets || 1
@@ -295,8 +320,10 @@ export function useWorkoutSession(workoutId: string) {
 
     if (!forceZero && (!rawWeight || !rawReps)) return null
 
-    const finalWeight = rawWeight !== undefined && rawWeight !== '' ? parseFloat(rawWeight) : 0
-    const finalReps = rawReps !== undefined && rawReps !== '' ? parseInt(rawReps, 10) : 0
+    const finalWeight =
+      rawWeight !== undefined && rawWeight !== '' ? parseFloat(rawWeight) : 0
+    const finalReps =
+      rawReps !== undefined && rawReps !== '' ? parseInt(rawReps, 10) : 0
 
     const logIdKey = isPartner ? 'partner' : 'personal'
     let id = logIds[exerciseId]?.[setIndex]?.[logIdKey]
@@ -304,7 +331,8 @@ export function useWorkoutSession(workoutId: string) {
     if (!id) {
       id = crypto.randomUUID()
       if (!newIdsCollector[exerciseId]) newIdsCollector[exerciseId] = {}
-      if (!newIdsCollector[exerciseId][setIndex]) newIdsCollector[exerciseId][setIndex] = {}
+      if (!newIdsCollector[exerciseId][setIndex])
+        newIdsCollector[exerciseId][setIndex] = {}
       newIdsCollector[exerciseId][setIndex][logIdKey] = id
     }
 
@@ -329,11 +357,23 @@ export function useWorkoutSession(workoutId: string) {
       if (!ex) continue
 
       for (let i = 0; i < ex.target_sets; i++) {
-        const personalRow = buildRowForSet(exerciseId, i, false, forceZero, newIds)
+        const personalRow = buildRowForSet(
+          exerciseId,
+          i,
+          false,
+          forceZero,
+          newIds
+        )
         if (personalRow) rows.push(personalRow)
 
         if (isDuoMode) {
-          const partnerRow = buildRowForSet(exerciseId, i, true, forceZero, newIds)
+          const partnerRow = buildRowForSet(
+            exerciseId,
+            i,
+            true,
+            forceZero,
+            newIds
+          )
           if (partnerRow) rows.push(partnerRow)
         }
       }
@@ -364,7 +404,13 @@ export function useWorkoutSession(workoutId: string) {
     forceZero: boolean = false
   ) => {
     const newIds: WorkoutLogIdsState = {}
-    const row = buildRowForSet(exerciseId, setIndex, isPartner, forceZero, newIds)
+    const row = buildRowForSet(
+      exerciseId,
+      setIndex,
+      isPartner,
+      forceZero,
+      newIds
+    )
     if (!row) return
 
     mergeNewLogIds(newIds)
@@ -493,8 +539,8 @@ export function useWorkoutSession(workoutId: string) {
 
       if (sessionError) throw sessionError
 
-      setSavingStatus('Treino salvo! Voltando ao início...')
-      router.replace('/')
+      setSavingStatus('Treino salvo! Voltando...')
+      router.replace(redirectTo)
       router.refresh()
     } catch (error: any) {
       toast.error('Erro ao finalizar treino: ' + error.message)
