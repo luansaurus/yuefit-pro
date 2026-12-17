@@ -49,12 +49,21 @@ export default function GymPlanSelector({
             className="w-full px-3.5 py-2 rounded-xl border border-border bg-surface text-sm outline-none focus:border-accent"
           >
             <option value="">Sem plano da academia agora</option>
-            {plans.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} — R$ {(p.price_cents / 100).toFixed(2).replace('.', ',')} (
-                {p.billing_cycle_days}d)
-              </option>
-            ))}
+            {plans.map((gp) => {
+                const rawPrice =
+                    'price_cents' in gp && typeof gp.price_cents === 'number'
+                    ? gp.price_cents / 100
+                    : Number((gp as { amount?: number }).amount ?? 0)
+                const formatted = rawPrice.toLocaleString('pt-BR', {
+                    style: 'currency',
+                    currency: 'BRL',
+                })
+                return (
+                    <option key={gp.id} value={gp.id}>
+                    {gp.name} — {formatted}
+                    </option>
+                )
+                })}
           </select>
         </div>
 

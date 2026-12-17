@@ -33,6 +33,10 @@ export function formatFrequencyLabel(daysPerWeek: number | null) {
   return `${daysPerWeek}x na semana`
 }
 
+function isAcademyPlan(plan: BillingPlanRow): boolean {
+  return !(plan as BillingPlanRow & { trainer_id?: string | null }).trainer_id
+}
+
 export default function GymPlansManager({
   gymId,
   initialPlans,
@@ -45,7 +49,9 @@ export default function GymPlansManager({
   const supabase = createClient()
   const toast = useToast()
 
-  const [plans, setPlans] = useState<BillingPlanRow[]>(initialPlans)
+  const [plans, setPlans] = useState<BillingPlanRow[]>(() =>
+    initialPlans.filter(isAcademyPlan)
+  )
   const [name, setName] = useState('')
   const [daysPerWeek, setDaysPerWeek] = useState<string>('3')
   const [amount, setAmount] = useState('')
@@ -55,8 +61,9 @@ export default function GymPlansManager({
   const [busyId, setBusyId] = useState<string | null>(null)
 
   function syncPlans(next: BillingPlanRow[]) {
-    setPlans(next)
-    onPlansChange?.(next)
+    const onlyAcademy = next.filter(isAcademyPlan)
+    setPlans(onlyAcademy)
+    onPlansChange?.(onlyAcademy)
   }
 
   async function handleCreate(e: React.FormEvent) {
@@ -75,6 +82,7 @@ export default function GymPlansManager({
       .from('billing_plans')
       .insert({
         gym_id: gymId,
+        trainer_id: null, // garante que pertence apenas à academia
         name: name.trim(),
         description: description.trim() || null,
         amount: parsedAmount,
@@ -82,7 +90,9 @@ export default function GymPlansManager({
         days_per_week: parsedDays,
         is_active: true,
       })
-      .select('id, gym_id, name, description, amount, billing_cycle_days, days_per_week, is_active, created_at')
+      .select(
+        'id, gym_id, trainer_id, name, description, amount, billing_cycle_days, days_per_week, is_active, created_at'
+      )
       .single()
 
     setCreating(false)
@@ -108,6 +118,7 @@ export default function GymPlansManager({
       .from('billing_plans')
       .update({ is_active: !plan.is_active })
       .eq('id', plan.id)
+      .is('trainer_id', null)
     setBusyId(null)
 
     if (error) {
@@ -127,6 +138,7 @@ export default function GymPlansManager({
       .from('billing_plans')
       .delete()
       .eq('id', planId)
+      .is('trainer_id', null)
     setBusyId(null)
 
     if (error) {

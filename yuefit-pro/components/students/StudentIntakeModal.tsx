@@ -36,6 +36,8 @@ type StudentIntakeModalProps = {
   showTrainerSection?: boolean
   onClaimExisting: (studentId: string) => Promise<boolean>
   onStudentCreated: (student: TrainerStudentItem) => void
+  configuredTrainerSlots?: string[]
+  occupiedTrainerSlots?: string[]
 }
 
 function computeNextDueDateForDay(dueDay: number, billingCycleDays = 30): string {
@@ -83,6 +85,8 @@ export default function StudentIntakeModal({
   showTrainerSection = true,
   onClaimExisting,
   onStudentCreated,
+  configuredTrainerSlots,
+  occupiedTrainerSlots = [],
 }: StudentIntakeModalProps) {
   const supabase = createClient()
   const toast = useToast()
@@ -394,6 +398,8 @@ export default function StudentIntakeModal({
                   plans={trainerPlans}
                   value={trainerPlan}
                   onChange={setTrainerPlan}
+                  configuredSlots={configuredTrainerSlots}
+                  occupiedSlots={occupiedTrainerSlots}
                 />
               )}
 

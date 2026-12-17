@@ -1,11 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
   Activity,
   AlertTriangle,
   ArrowLeft,
+  CalendarClock,
   ChevronDown,
   ChevronRight,
   ClipboardList,
@@ -28,8 +29,14 @@ import { useToast } from '@/contexts/ToastContext'
 import UserAvatar from '@/components/UserAvatar'
 import Header from '../Header'
 import StudentIntakeModal from '@/components/students/StudentIntakeModal'
+import TrainerSchedulePlansModal from '@/components/students/TrainerSchedulePlansModal'
+import EditStudentModal from '@/components/students/EditStudentModal'
 import type { GymPlanRow } from '@/components/students/GymPlanSelector'
 import type { TrainerBillingPlanRow } from '@/components/students/TrainerPlanScheduleSelector'
+import {
+  DEFAULT_TRAINER_TIME_SLOTS,
+  getTrainerAvailabilitySummary,
+} from '@/lib/data/trainerAvailability'
 
 export type TrainerStudentItem = {
   userId: string
@@ -42,7 +49,8 @@ export type TrainerStudentItem = {
   lastWorkoutAt: string | null
 }
 
-type TabId = 'my_students' | 'available'
+type MainSectionTab = 'students' | 'schedules_plans'
+type StudentSubTab = 'my_students' | 'available'
 
 const FALLBACK_GYM_PLANS: GymPlanRow[] = [
   {
@@ -68,33 +76,6 @@ const FALLBACK_GYM_PLANS: GymPlanRow[] = [
   },
 ]
 
-const FALLBACK_TRAINER_PLANS: TrainerBillingPlanRow[] = [
-  {
-    id: 'pt-2x',
-    name: 'Acompanhamento 2x / semana',
-    amount: 0,
-    billing_cycle_days: 30,
-    days_per_week: 2,
-    description: null,
-  },
-  {
-    id: 'pt-3x',
-    name: 'Acompanhamento 3x / semana',
-    amount: 0,
-    billing_cycle_days: 30,
-    days_per_week: 3,
-    description: null,
-  },
-  {
-    id: 'pt-mensal',
-    name: 'Consultoria / Personal Mensal',
-    amount: 0,
-    billing_cycle_days: 30,
-    days_per_week: null,
-    description: null,
-  },
-]
-
 export default function TrainerDashboard({
   gymId,
   gymName,
@@ -103,7 +84,7 @@ export default function TrainerDashboard({
   isAdmin,
   initialStudents,
   gymPlans = FALLBACK_GYM_PLANS,
-  trainerPlans = FALLBACK_TRAINER_PLANS,
+  trainerPlans = [],
 }: {
   gymId: string
   gymName: string
@@ -117,26 +98,46 @@ export default function TrainerDashboard({
   const supabase = createClient()
   const toast = useToast()
 
-  const [activeTab, setActiveTab] = useState<TabId>('my_students')
-  const [students, setStudents] = useState<TrainerStudentItem[]>(initialStudents)
+  // Aba principal: "Alunos" (padrão) e "Planos e Horários"
+  const [mainTab, setMainTab] = useState<MainSectionTab>('students')
 
-  // Barra principal: "Novo" e "Pesquisar"
-  const [isSearchOpen, setIsSearchOpen] = useState(false)
+  // Dentro da aba "Alunos": abre com "Pesquisar" ativo e "Meus" selecionado
+  const [activeStudentTab, setActiveStudentTab] =
+    useState<StudentSubTab>('my_students')
+  const [students, setStudents] = useState<TrainerStudentItem[]>(initialStudents)
+  const [isSearchOpen, setIsSearchOpen] = useState(true)
   const [search, setSearch] = useState('')
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({})
 
-  // Modal "Novo" compartilhado
+  // Planos da academia, planos do personal e grade de horários
+  const [currentGymPlans, setCurrentGymPlans] = useState<GymPlanRow[]>(gymPlans)
+  const [currentTrainerPlans, setCurrentTrainerPlans] =
+    useState<TrainerBillingPlanRow[]>(trainerPlans)
+  const [configuredSlots, setConfiguredSlots] = useState<string[]>(
+    DEFAULT_TRAINER_TIME_SLOTS
+  )
+  const [configuredDays, setConfiguredDays] = useState<string[]>([
+    'seg',
+    'ter',
+    'qua',
+    'qui',
+    'sex',
+  ])
+  const [occupiedSlots, setOccupiedSlots] = useState<string[]>([])
+  const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false)
+
+  // Modal "Novo" aluno
   const [isNewModalOpen, setIsNewModalOpen] = useState(false)
 
-  // Modal "Editar"
-  const [editingStudent, setEditingStudent] = useState<TrainerStudentItem | null>(null)
-  const [editName, setEditName] = useState('')
-  const [editPhone, setEditPhone] = useState('')
-  const [editClaimToMe, setEditClaimToMe] = useState(true)
-  const [savingEdit, setSavingEdit] = useState(false)
+  // Modal "Editar" (dados, plano da academia, plano do personal e horários)
+  const [editingStudent, setEditingStudent] = useState<TrainerStudentItem | null>(
+    null
+  )
 
   // Modal "Confirmar exclusão / desvínculo"
-  const [deletingStudent, setDeletingStudent] = useState<TrainerStudentItem | null>(null)
+  const [deletingStudent, setDeletingStudent] = useState<TrainerStudentItem | null>(
+    null
+  )
   const [deletingBusy, setDeletingBusy] = useState(false)
 
   const [busyStudentId, setBusyStudentId] = useState<string | null>(null)
@@ -151,11 +152,79 @@ export default function TrainerDashboard({
     0
   )
 
+  async function refreshOccupiedSlots(slotsToCheck = configuredSlots) {
+    const summary = await getTrainerAvailabilitySummary(supabase, {
+      gymId,
+      trainerId: currentTrainerId,
+      configuredSlots: slotsToCheck,
+      configuredDays,
+    })
+    setConfiguredSlots(summary.configuredSlots)
+    setOccupiedSlots(Object.keys(summary.occupiedBySlot))
+  }
+
   function toggleExpand(userId: string) {
     setExpandedIds((prev) => ({ ...prev, [userId]: !prev[userId] }))
   }
 
-  async function applyTrainerClaim(studentId: string, claim: boolean): Promise<boolean> {
+  async function refreshGymPlans() {
+    const { data, error } = await supabase
+      .from('billing_plans')
+      .select('id, name, amount, billing_cycle_days, description')
+      .eq('gym_id', gymId)
+      .is('trainer_id', null)
+      .eq('is_active', true)
+      .order('amount', { ascending: true })
+
+    if (error) {
+      console.error('Erro ao buscar planos da academia:', error.message)
+      return
+    }
+
+    if (data && data.length > 0) {
+      const mapped: GymPlanRow[] = data.map((p) => ({
+        id: p.id,
+        name: p.name,
+        price_cents: Math.round(Number(p.amount ?? 0) * 100),
+        billing_cycle_days: p.billing_cycle_days,
+        description: p.description,
+      }))
+      setCurrentGymPlans(mapped)
+    } else {
+      setCurrentGymPlans([])
+    }
+  }
+
+  async function refreshTrainerPlans() {
+    const { data, error } = await supabase
+      .from('billing_plans')
+      .select('id, gym_id, trainer_id, name, amount, billing_cycle_days, days_per_week, description, is_active')
+      .eq('gym_id', gymId)
+      .eq('trainer_id', currentTrainerId)
+      .eq('is_active', true)
+      .order('amount', { ascending: false })
+
+    if (error) {
+      console.error('Erro ao buscar billing_plans:', error.message)
+      return
+    }
+
+    if (data) {
+      setCurrentTrainerPlans(data as TrainerBillingPlanRow[])
+    }
+  }
+
+  useEffect(() => {
+    refreshOccupiedSlots()
+    refreshGymPlans()
+    refreshTrainerPlans()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gymId, currentTrainerId, students.length])
+
+  async function applyTrainerClaim(
+    studentId: string,
+    claim: boolean
+  ): Promise<boolean> {
     setBusyStudentId(studentId)
 
     const { error } = await supabase.rpc('toggle_student_trainer', {
@@ -187,64 +256,10 @@ export default function TrainerDashboard({
 
   function handleStudentCreated(created: TrainerStudentItem) {
     setStudents((prev) => [created, ...prev])
-    setActiveTab('my_students')
+    setMainTab('students')
+    setActiveStudentTab('my_students')
     setIsSearchOpen(true)
-  }
-
-  function openEditModal(student: TrainerStudentItem) {
-    setEditingStudent(student)
-    setEditName(student.name)
-    setEditPhone(student.phone || '')
-    setEditClaimToMe(student.trainerId === currentTrainerId)
-  }
-
-  async function handleSaveEdit(e: React.FormEvent) {
-    e.preventDefault()
-    if (!editingStudent || savingEdit) return
-
-    setSavingEdit(true)
-
-    const { error } = await supabase
-      .from('users')
-      .update({
-        name: editName.trim() || editingStudent.name,
-        phone: editPhone.trim() || null,
-      })
-      .eq('id', editingStudent.userId)
-
-    if (error) {
-      toast.error('Erro ao atualizar dados: ' + error.message)
-      setSavingEdit(false)
-      return
-    }
-
-    const currentlyMine = editingStudent.trainerId === currentTrainerId
-    let nextTrainerId = editingStudent.trainerId
-
-    if (editClaimToMe && !currentlyMine) {
-      const ok = await applyTrainerClaim(editingStudent.userId, true)
-      if (ok) nextTrainerId = currentTrainerId
-    } else if (!editClaimToMe && currentlyMine) {
-      const ok = await applyTrainerClaim(editingStudent.userId, false)
-      if (ok) nextTrainerId = null
-    }
-
-    setStudents((prev) =>
-      prev.map((s) =>
-        s.userId === editingStudent.userId
-          ? {
-              ...s,
-              name: editName.trim() || s.name,
-              phone: editPhone.trim() || null,
-              trainerId: nextTrainerId,
-            }
-          : s
-      )
-    )
-
-    toast.success('Informações do aluno atualizadas!')
-    setSavingEdit(false)
-    setEditingStudent(null)
+    refreshOccupiedSlots()
   }
 
   async function handleConfirmDelete() {
@@ -256,11 +271,12 @@ export default function TrainerDashboard({
     setDeletingBusy(false)
     if (ok) {
       setDeletingStudent(null)
+      refreshOccupiedSlots()
     }
   }
 
   const listToRender = (
-    activeTab === 'my_students' ? myStudents : availableStudents
+    activeStudentTab === 'my_students' ? myStudents : availableStudents
   ).filter((s) => {
     const q = search.toLowerCase().trim()
     if (!q) return true
@@ -283,6 +299,10 @@ export default function TrainerDashboard({
     const digits = phone.replace(/\D/g, '')
     return digits.startsWith('55') ? digits : `55${digits}`
   }
+
+  const vacantCount = configuredSlots.filter(
+    (slot) => !occupiedSlots.includes(slot)
+  ).length
 
   return (
     <div className="min-h-screen pb-16 bg-background text-text-primary">
@@ -358,226 +378,313 @@ export default function TrainerDashboard({
           </div>
         </section>
 
-        {/* Barra principal: apenas "Novo" e "Pesquisar" */}
-        <section className="rounded-[2rem] bg-surface border border-border p-5 sm:p-6 space-y-4 animate-fade-in-up">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setIsNewModalOpen(true)}
-                className="px-4 py-2.5 rounded-full bg-accent text-[#030407] text-xs font-black hover:brightness-110 transition flex items-center gap-1.5 cursor-pointer shadow-neon"
-              >
-                <Plus className="w-4 h-4" />
-                Novo
-              </button>
+        {/* Seletor de Abas Principais: "Alunos" e "Planos e Horários" */}
+        <div
+          role="tablist"
+          aria-label="Seções da área do personal"
+          className="grid grid-cols-2 gap-1.5 p-1.5 rounded-full bg-surface border border-border"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mainTab === 'students'}
+            onClick={() => setMainTab('students')}
+            className={`py-2.5 px-4 rounded-full text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer ${
+              mainTab === 'students'
+                ? 'bg-accent text-[#030407]'
+                : 'text-text-secondary hover:text-text-primary'
+            }`}
+          >
+            <Users className="w-4 h-4" />
+            Alunos
+          </button>
 
-              <button
-                type="button"
-                onClick={() => setIsSearchOpen((prev) => !prev)}
-                className={`px-4 py-2.5 rounded-full text-xs font-bold border transition flex items-center gap-1.5 cursor-pointer ${
-                  isSearchOpen
-                    ? 'bg-surface-hover border-accent/60 text-accent'
-                    : 'bg-background/60 border-border text-text-primary hover:border-white/20'
-                }`}
-              >
-                <Search className="w-4 h-4" />
-                Pesquisar
-              </button>
-            </div>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mainTab === 'schedules_plans'}
+            onClick={() => {
+              refreshOccupiedSlots()
+              setMainTab('schedules_plans')
+            }}
+            className={`py-2.5 px-4 rounded-full text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer ${
+              mainTab === 'schedules_plans'
+                ? 'bg-accent text-[#030407]'
+                : 'text-text-secondary hover:text-text-primary'
+            }`}
+          >
+            <CalendarClock className="w-4 h-4" />
+            Planos e Horários
+          </button>
+        </div>
 
-            {isSearchOpen && (
-              <div
-                role="tablist"
-                aria-label="Carteira de alunos"
-                className="inline-flex p-1 rounded-full bg-background border border-border"
-              >
+        {/* ABA 1: ALUNOS */}
+        {mainTab === 'students' ? (
+          <section className="rounded-[2rem] bg-surface border border-border p-5 sm:p-6 space-y-4 animate-fade-in-up">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap">
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'my_students'}
-                  onClick={() => setActiveTab('my_students')}
-                  className={`py-1.5 px-3 rounded-full text-[11px] font-bold transition cursor-pointer ${
-                    activeTab === 'my_students'
-                      ? 'bg-accent text-[#030407]'
-                      : 'text-text-secondary hover:text-text-primary'
-                  }`}
+                  onClick={() => setIsNewModalOpen(true)}
+                  className="px-4 py-2.5 rounded-full bg-accent text-[#030407] text-xs font-black hover:brightness-110 transition flex items-center gap-1.5 cursor-pointer shadow-neon"
                 >
-                  Meus ({myStudents.length})
+                  <Plus className="w-4 h-4" />
+                  Novo
                 </button>
 
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'available'}
-                  onClick={() => setActiveTab('available')}
-                  className={`py-1.5 px-3 rounded-full text-[11px] font-bold transition cursor-pointer ${
-                    activeTab === 'available'
-                      ? 'bg-accent text-[#030407]'
-                      : 'text-text-secondary hover:text-text-primary'
+                  onClick={() => setIsSearchOpen((prev) => !prev)}
+                  className={`px-4 py-2.5 rounded-full text-xs font-bold border transition flex items-center gap-1.5 cursor-pointer ${
+                    isSearchOpen
+                      ? 'bg-surface-hover border-accent/60 text-accent'
+                      : 'bg-background/60 border-border text-text-primary hover:border-white/20'
                   }`}
                 >
-                  Sem Personal ({availableStudents.length})
+                  <Search className="w-4 h-4" />
+                  Pesquisar
                 </button>
               </div>
-            )}
-          </div>
 
-          {isSearchOpen && (
-            <div className="pt-2 space-y-4 border-t border-border/70">
-              <div className="relative">
-                <Search className="w-4 h-4 text-text-secondary absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Buscar aluno por nome, e-mail ou telefone..."
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-border bg-background text-sm outline-none focus:border-accent"
-                />
-              </div>
+              {isSearchOpen && (
+                <div
+                  role="tablist"
+                  aria-label="Carteira de alunos"
+                  className="inline-flex p-1 rounded-full bg-background border border-border"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeStudentTab === 'my_students'}
+                    onClick={() => setActiveStudentTab('my_students')}
+                    className={`py-1.5 px-3 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                      activeStudentTab === 'my_students'
+                        ? 'bg-accent text-[#030407]'
+                        : 'text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    Meus ({myStudents.length})
+                  </button>
 
-              {listToRender.length === 0 ? (
-                <div className="py-10 text-center space-y-1">
-                  <Dumbbell className="w-8 h-8 text-text-secondary/50 mx-auto" />
-                  <p className="text-sm font-semibold text-text-primary">
-                    {activeTab === 'my_students'
-                      ? 'Nenhum aluno na sua carteira ainda'
-                      : 'Nenhum aluno disponível sem personal'}
-                  </p>
-                  <p className="text-xs text-text-secondary">
-                    {activeTab === 'my_students'
-                      ? 'Clique em "Novo" para vincular ou cadastrar um aluno.'
-                      : 'Todos os alunos ativos já possuem acompanhamento.'}
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {listToRender.map((student) => {
-                    const isBusy = busyStudentId === student.userId
-                    const isExpanded = !!expandedIds[student.userId]
-                    const isMine = student.trainerId === currentTrainerId
-
-                    return (
-                      <div
-                        key={student.userId}
-                        className="rounded-2xl border border-border bg-background/60 overflow-hidden transition-colors hover:border-white/15"
-                      >
-                        <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          <button
-                            type="button"
-                            onClick={() => toggleExpand(student.userId)}
-                            className="flex items-center gap-3 min-w-0 text-left flex-1 cursor-pointer"
-                          >
-                            <UserAvatar
-                              avatarUrl={student.avatarUrl}
-                              userName={student.name}
-                              size="sm"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <p className="font-semibold text-sm truncate">
-                                {student.name}
-                              </p>
-                              <p className="text-xs text-text-secondary truncate">
-                                {student.workoutsCount} treinos • Último:{' '}
-                                {formatLastWorkout(student.lastWorkoutAt)}
-                              </p>
-                            </div>
-                            <ChevronDown
-                              className={`w-4 h-4 text-text-secondary shrink-0 transition-transform duration-200 ${
-                                isExpanded ? 'rotate-180 text-accent' : ''
-                              }`}
-                            />
-                          </button>
-
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {student.phone && (
-                              <a
-                                href={`https://wa.me/${cleanPhoneForWhatsApp(student.phone)}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="p-2 rounded-xl border border-border bg-surface text-emerald-400 hover:border-emerald-400/50 transition"
-                                title="Chamar no WhatsApp"
-                              >
-                                <MessageCircle className="w-4 h-4" />
-                              </a>
-                            )}
-
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(student)}
-                              aria-label={`Editar ${student.name}`}
-                              title="Editar"
-                              className="p-2 rounded-xl border border-border bg-surface text-text-secondary hover:text-accent hover:border-accent/50 transition cursor-pointer"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-
-                            {isMine && (
-                              <button
-                                type="button"
-                                onClick={() => setDeletingStudent(student)}
-                                aria-label={`Excluir vínculo de ${student.name}`}
-                                title="Excluir da carteira"
-                                className="p-2 rounded-xl border border-border bg-surface text-text-secondary hover:text-red-400 hover:border-red-400/50 transition cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-
-                            {isMine ? (
-                              <Link
-                                href={`/${gymSlug}/trainer/students/${student.userId}`}
-                                className="px-3 py-2 rounded-xl bg-accent text-[#030407] text-xs font-bold hover:brightness-110 transition flex items-center gap-1"
-                              >
-                                Ficha
-                                <ChevronRight className="w-3.5 h-3.5" />
-                              </Link>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() =>
-                                  applyTrainerClaim(student.userId, true)
-                                }
-                                className="px-3 py-2 rounded-xl bg-accent text-[#030407] text-xs font-bold hover:brightness-110 transition flex items-center gap-1.5 cursor-pointer"
-                              >
-                                {isBusy ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                  <UserPlus className="w-3.5 h-3.5" />
-                                )}
-                                Assumir
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        {isExpanded && (
-                          <div className="px-4 pb-4 pt-3 border-t border-border bg-surface/50 text-xs text-text-secondary space-y-1.5">
-                            <p className="flex items-center gap-2">
-                              <Mail className="w-3.5 h-3.5 text-accent shrink-0" />
-                              <span>{student.email || 'E-mail não informado'}</span>
-                            </p>
-                            <p className="flex items-center gap-2">
-                              <Phone className="w-3.5 h-3.5 text-accent shrink-0" />
-                              <span>{student.phone || 'Telefone não informado'}</span>
-                            </p>
-                            <p className="flex items-center gap-2">
-                              <Activity className="w-3.5 h-3.5 text-accent shrink-0" />
-                              <span>
-                                Total de treinos registrados: {student.workoutsCount} •
-                                Último treino: {formatLastWorkout(student.lastWorkoutAt)}
-                              </span>
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })}
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeStudentTab === 'available'}
+                    onClick={() => setActiveStudentTab('available')}
+                    className={`py-1.5 px-3 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                      activeStudentTab === 'available'
+                        ? 'bg-accent text-[#030407]'
+                        : 'text-text-secondary hover:text-text-primary'
+                    }`}
+                  >
+                    Sem Personal ({availableStudents.length})
+                  </button>
                 </div>
               )}
             </div>
-          )}
-        </section>
+
+            {isSearchOpen && (
+              <div className="pt-2 space-y-4 border-t border-border/70">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-text-secondary absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Buscar aluno por nome, e-mail ou telefone..."
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-border bg-background text-sm outline-none focus:border-accent"
+                  />
+                </div>
+
+                {listToRender.length === 0 ? (
+                  <div className="py-10 text-center space-y-1">
+                    <Dumbbell className="w-8 h-8 text-text-secondary/50 mx-auto" />
+                    <p className="text-sm font-semibold text-text-primary">
+                      {activeStudentTab === 'my_students'
+                        ? 'Nenhum aluno na sua carteira ainda'
+                        : 'Nenhum aluno disponível sem personal'}
+                    </p>
+                    <p className="text-xs text-text-secondary">
+                      {activeStudentTab === 'my_students'
+                        ? 'Clique em "Novo" para vincular ou cadastrar um aluno.'
+                        : 'Todos os alunos ativos já possuem acompanhamento.'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {listToRender.map((student) => {
+                      const isBusy = busyStudentId === student.userId
+                      const isExpanded = !!expandedIds[student.userId]
+                      const isMine = student.trainerId === currentTrainerId
+
+                      return (
+                        <div
+                          key={student.userId}
+                          className="rounded-2xl border border-border bg-background/60 overflow-hidden transition-colors hover:border-white/15"
+                        >
+                          <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <button
+                              type="button"
+                              onClick={() => toggleExpand(student.userId)}
+                              className="flex items-center gap-3 min-w-0 text-left flex-1 cursor-pointer"
+                            >
+                              <UserAvatar
+                                avatarUrl={student.avatarUrl}
+                                userName={student.name}
+                                size="sm"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <p className="font-semibold text-sm truncate">
+                                  {student.name}
+                                </p>
+                                <p className="text-xs text-text-secondary truncate">
+                                  {student.workoutsCount} treinos • Último:{' '}
+                                  {formatLastWorkout(student.lastWorkoutAt)}
+                                </p>
+                              </div>
+                              <ChevronDown
+                                className={`w-4 h-4 text-text-secondary shrink-0 transition-transform duration-200 ${
+                                  isExpanded ? 'rotate-180 text-accent' : ''
+                                }`}
+                              />
+                            </button>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {student.phone && (
+                                <a
+                                  href={`https://wa.me/${cleanPhoneForWhatsApp(student.phone)}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="p-2 rounded-xl border border-border bg-surface text-emerald-400 hover:border-emerald-400/50 transition"
+                                  title="Chamar no WhatsApp"
+                                >
+                                  <MessageCircle className="w-4 h-4" />
+                                </a>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => setEditingStudent(student)}
+                                aria-label={`Editar ${student.name}`}
+                                title="Editar"
+                                className="p-2 rounded-xl border border-border bg-surface text-text-secondary hover:text-accent hover:border-accent/50 transition cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+
+                              {isMine && (
+                                <button
+                                  type="button"
+                                  onClick={() => setDeletingStudent(student)}
+                                  aria-label={`Excluir vínculo de ${student.name}`}
+                                  title="Excluir da carteira"
+                                  className="p-2 rounded-xl border border-border bg-surface text-text-secondary hover:text-red-400 hover:border-red-400/50 transition cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+
+                              {isMine ? (
+                                <Link
+                                  href={`/${gymSlug}/trainer/students/${student.userId}`}
+                                  className="px-3 py-2 rounded-xl bg-accent text-[#030407] text-xs font-bold hover:brightness-110 transition flex items-center gap-1"
+                                >
+                                  Ficha
+                                  <ChevronRight className="w-3.5 h-3.5" />
+                                </Link>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() =>
+                                    applyTrainerClaim(student.userId, true)
+                                  }
+                                  className="px-3 py-2 rounded-xl bg-accent text-[#030407] text-xs font-bold hover:brightness-110 transition flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  {isBusy ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <UserPlus className="w-3.5 h-3.5" />
+                                  )}
+                                  Assumir
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {isExpanded && (
+                            <div className="px-4 pb-4 pt-3 border-t border-border bg-surface/50 text-xs text-text-secondary space-y-1.5">
+                              <p className="flex items-center gap-2">
+                                <Mail className="w-3.5 h-3.5 text-accent shrink-0" />
+                                <span>{student.email || 'E-mail não informado'}</span>
+                              </p>
+                              <p className="flex items-center gap-2">
+                                <Phone className="w-3.5 h-3.5 text-accent shrink-0" />
+                                <span>{student.phone || 'Telefone não informado'}</span>
+                              </p>
+                              <p className="flex items-center gap-2">
+                                <Activity className="w-3.5 h-3.5 text-accent shrink-0" />
+                                <span>
+                                  Total de treinos registrados: {student.workoutsCount}{' '}
+                                  • Último treino:{' '}
+                                  {formatLastWorkout(student.lastWorkoutAt)}
+                                </span>
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        ) : (
+          /* ABA 2: PLANOS E HORÁRIOS */
+          <section className="rounded-[2rem] bg-surface border border-border p-5 sm:p-6 space-y-4 animate-fade-in-up">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div>
+                <h2 className="text-sm font-heading font-bold text-text-primary">
+                  Planos e Grade de Horários
+                </h2>
+                <p className="text-xs text-text-secondary">
+                  {currentTrainerPlans.length} plano(s) ativo(s) • {vacantCount}{' '}
+                  horário(s) vago(s)
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsScheduleModalOpen(true)}
+                className="px-4 py-2.5 rounded-full bg-accent text-[#030407] text-xs font-black hover:brightness-110 transition flex items-center gap-1.5 cursor-pointer shadow-neon"
+              >
+                <Plus className="w-4 h-4" />
+                Adicionar / Gerenciar
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {currentTrainerPlans.map((plan) => (
+                <div
+                  key={plan.id}
+                  className="p-3.5 rounded-2xl border border-border bg-background/60 flex items-center justify-between gap-3 text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="font-bold text-text-primary truncate">{plan.name}</p>
+                    <p className="text-[11px] text-text-secondary">
+                      {plan.days_per_week ? `${plan.days_per_week}x/semana • ` : ''}
+                      Ciclo {plan.billing_cycle_days} dias
+                    </p>
+                  </div>
+                  <span className="font-bold text-accent shrink-0">
+                    R$ {Number(plan.amount).toFixed(2).replace('.', ',')}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
       </main>
 
       {/* Modal reutilizável de Novo Aluno */}
@@ -589,101 +696,54 @@ export default function TrainerDashboard({
         gymSlug={gymSlug}
         trainerId={currentTrainerId}
         availableStudents={availableStudents}
-        gymPlans={gymPlans}
-        trainerPlans={trainerPlans}
+        gymPlans={currentGymPlans}
+        trainerPlans={currentTrainerPlans}
+        configuredTrainerSlots={configuredSlots}
+        occupiedTrainerSlots={occupiedSlots}
         showTrainerSection={true}
         onClaimExisting={(studentId) => applyTrainerClaim(studentId, true)}
         onStudentCreated={handleStudentCreated}
       />
 
-      {/* Modal de Edição */}
-      {editingStudent && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-xs p-0 sm:p-4"
-          onClick={() => !savingEdit && setEditingStudent(null)}
-        >
-          <div
-            className="w-full max-w-md rounded-t-[2rem] sm:rounded-[2rem] bg-surface border border-border overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-5 py-4 border-b border-border flex items-center justify-between bg-background/50">
-              <div>
-                <h2 className="text-base font-heading font-bold text-text-primary">
-                  Editar Aluno
-                </h2>
-                <p className="text-xs text-text-secondary truncate">
-                  {editingStudent.email || editingStudent.name}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingStudent(null)}
-                disabled={savingEdit}
-                className="p-2 rounded-full text-text-secondary hover:text-text-primary hover:bg-surface-hover cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+      {/* Módulo plugável de Planos e Grade de Horários do Personal */}
+      <TrainerSchedulePlansModal
+        isOpen={isScheduleModalOpen}
+        onClose={() => setIsScheduleModalOpen(false)}
+        gymId={gymId}
+        gymName={gymName}
+        trainerId={currentTrainerId}
+        initialPlans={currentTrainerPlans}
+        initialSlots={configuredSlots}
+        initialDays={configuredDays}
+        onUpdated={({ plans, slots, days }) => {
+          setCurrentTrainerPlans(plans)
+          setConfiguredSlots(slots)
+          setConfiguredDays(days)
+          refreshOccupiedSlots(slots)
+        }}
+      />
 
-            <form onSubmit={handleSaveEdit} className="p-5 space-y-4">
-              <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-text-secondary mb-1.5">
-                  Nome
-                </label>
-                <input
-                  type="text"
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  required
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm outline-none focus:border-accent"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-text-secondary mb-1.5">
-                  Telefone / WhatsApp
-                </label>
-                <input
-                  type="text"
-                  value={editPhone}
-                  onChange={(e) => setEditPhone(e.target.value)}
-                  placeholder="(43)99999-9999"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-sm outline-none focus:border-accent"
-                />
-              </div>
-
-              <label className="flex items-center gap-2.5 p-3 rounded-xl border border-border bg-background/50 text-xs text-text-primary cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={editClaimToMe}
-                  onChange={(e) => setEditClaimToMe(e.target.checked)}
-                  className="rounded accent-accent"
-                />
-                <span>Manter este aluno vinculado à minha carteira</span>
-              </label>
-
-              <div className="pt-2 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setEditingStudent(null)}
-                  disabled={savingEdit}
-                  className="px-4 py-2.5 rounded-full text-xs font-bold border border-border text-text-secondary hover:text-text-primary cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingEdit}
-                  className="px-5 py-2.5 rounded-full text-xs font-bold bg-accent text-[#030407] hover:brightness-110 disabled:opacity-60 flex items-center gap-1.5 cursor-pointer"
-                >
-                  {savingEdit && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  Salvar alterações
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* Modal modular de Edição (dados, plano da academia, plano do personal e horários) */}
+      <EditStudentModal
+        student={editingStudent}
+        onClose={() => setEditingStudent(null)}
+        gymId={gymId}
+        currentTrainerId={currentTrainerId}
+        isCurrentlyMine={editingStudent?.trainerId === currentTrainerId}
+        gymPlans={currentGymPlans}
+        trainerPlans={currentTrainerPlans}
+        configuredTrainerSlots={configuredSlots}
+        occupiedTrainerSlots={occupiedSlots}
+        onToggleClaim={(studentId, claim) => applyTrainerClaim(studentId, claim)}
+        onSaved={(updatedStudent) => {
+          setStudents((prev) =>
+            prev.map((s) =>
+              s.userId === updatedStudent.userId ? updatedStudent : s
+            )
+          )
+          refreshOccupiedSlots()
+        }}
+      />
 
       {/* Modal de Confirmação de Exclusão / Desvínculo */}
       {deletingStudent && (
