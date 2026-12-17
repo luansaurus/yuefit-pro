@@ -27,67 +27,92 @@ export default async function AdminFinancialPage({
   if (!permissions.isAdmin) redirect(`/${slug}/student`)
 
   const settings = (gym.settings || {}) as unknown as Record<string, boolean>
-if (settings.enable_financial === false) {
-  redirect(`/${slug}/admin`)
-}
+  if (settings.enable_financial === false) {
+    redirect(`/${slug}/admin`)
+  }
 
   const supabase = await createClient()
 
-  const [{ data: members }, { data: rawInvoices }, { data: rawContracts }, { data: rawPlans }] =
-    await Promise.all([
-      supabase
-        .from('gym_members')
-        .select('user_id')
-        .eq('gym_id', gym.id)
-        .eq('is_student', true),
-      supabase
-        .from('invoices')
-        .select('id, student_id, title, amount, due_date, status, payment_method, paid_at, created_at')
-        .eq('gym_id', gym.id)
-        .order('due_date', { ascending: false }),
-      supabase
-        .from('student_contracts')
-        .select('id, student_id, title, content, status, signature_data_url, signed_at, content_hash, created_at')
-        .eq('gym_id', gym.id)
-        .order('created_at', { ascending: false }),
-      supabase
-        .from('billing_plans')
-        .select('id, gym_id, name, description, amount, billing_cycle_days, days_per_week, is_active, created_at')
-        .eq('gym_id', gym.id)
-        .eq('is_active', true)
-        .order('amount', { ascending: true }),
-    ])
+  const [
+    { data: members },
+    { data: rawInvoices },
+    { data: rawContracts },
+    { data: rawPlans },
+  ] = await Promise.all([
+    supabase
+      .from('gym_members')
+      .select('user_id, is_student, is_admin, is_personal')
+      .eq('gym_id', gym.id)
+      .eq('is_student', true)
+      .eq('is_admin', false)
+      .eq('is_personal', false),
+    supabase
+      .from('invoices')
+      .select(
+        'id, student_id, title, amount, due_date, status, payment_method, paid_at, created_at'
+      )
+      .eq('gym_id', gym.id)
+      .order('due_date', { ascending: false }),
+    supabase
+      .from('student_contracts')
+      .select(
+        'id, student_id, title, content, status, signature_data_url, signed_at, content_hash, created_at'
+      )
+      .eq('gym_id', gym.id)
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('billing_plans')
+      .select(
+        'id, gym_id, trainer_id, name, description, amount, billing_cycle_days, days_per_week, is_active, created_at'
+      )
+      .eq('gym_id', gym.id)
+      .is('trainer_id', null)
+      .eq('is_active', true)
+      .order('amount', { ascending: true }),
+  ])
 
-  const studentIds = Array.from(
+  const pureStudentIds = new Set((members || []).map((m) => m.user_id))
+
+  const allUserIds = Array.from(
     new Set([
-      ...(members || []).map((m) => m.user_id),
+      ...pureStudentIds,
       ...(rawInvoices || []).map((i) => i.student_id),
       ...(rawContracts || []).map((c) => c.student_id),
     ])
   )
 
-  let students: GymStudentOption[] = []
-  if (studentIds.length > 0) {
+  let allUsers: GymStudentOption[] = []
+  if (allUserIds.length > 0) {
     const { data: usersData } = await supabase
       .from('users')
-      .select('id, name, email, phone')
-      .in('id', studentIds)
+      .select('id, name, email, phone, is_super_admin')
+      .in('id', allUserIds)
 
-    students = ((usersData || []) as GymStudentOption[]).sort((a, b) =>
+    allUsers = ((usersData || []) as GymStudentOption[]).sort((a, b) =>
       a.name.localeCompare(b.name)
     )
   }
 
-  const studentMap = new Map(students.map((s) => [s.id, s]))
+  const userMap = new Map(allUsers.map((u) => [u.id, u]))
+
+  // Apenas alunos puros (sem admin, personal ou super_admin)
+  const students: GymStudentOption[] = allUsers
+    .filter((u) => pureStudentIds.has(u.id) && !u.is_super_admin)
+    .map((u) => ({
+      ...u,
+      is_student: true,
+      is_admin: false,
+      is_personal: false,
+    }))
 
   const invoices: AdminInvoiceRow[] = (rawInvoices || []).map((inv: any) => ({
     ...inv,
-    student: studentMap.get(inv.student_id) || null,
+    student: userMap.get(inv.student_id) || null,
   }))
 
   const contracts: AdminContractRow[] = (rawContracts || []).map((c: any) => ({
     ...c,
-    student: studentMap.get(c.student_id) || null,
+    student: userMap.get(c.student_id) || null,
   }))
 
   return (
