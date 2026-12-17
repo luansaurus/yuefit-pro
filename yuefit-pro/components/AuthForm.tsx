@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { useParams, useSearchParams } from 'next/navigation'
 import { Mail, Lock, User, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { createClient } from '@/lib/supabase/client'
@@ -9,7 +9,11 @@ import Logo from '@/components/Logo'
 
 export default function AuthForm() {
   const searchParams = useSearchParams()
+  const params = useParams<{ slug?: string }>()
   const { session, isInitializing } = useAuth()
+
+  const slug = typeof params?.slug === 'string' ? params.slug : undefined
+  const postAuthPath = slug && slug !== 'demo' ? `/${slug}` : '/hub'
 
   const [isLogin, setIsLogin] = useState(true)
   const [isForgotPassword, setIsForgotPassword] = useState(false)
@@ -60,9 +64,9 @@ export default function AuthForm() {
   useEffect(() => {
     if (session) {
       setIsRedirecting(true)
-      window.location.href = '/'
+      window.location.href = postAuthPath
     }
-  }, [session])
+  }, [session, postAuthPath])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -87,14 +91,18 @@ export default function AuthForm() {
           throw error
         }
         setIsRedirecting(true)
-        window.location.href = '/'
+        window.location.href = postAuthPath
       } else {
+        const confirmNext = slug && slug !== 'demo'
+          ? `/${slug}/login?confirmed=true`
+          : '/login?confirmed=true'
+
         const { error } = await supabase.auth.signUp({
           email,
           password,
           options: {
             data: { name },
-            emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent('/login?confirmed=true')}`,
+            emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(confirmNext)}`,
           },
         })
         if (error) {
@@ -109,8 +117,8 @@ export default function AuthForm() {
         setName('')
         setLoading(false)
       }
-    } catch (err: any) {
-      setError(err.message)
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Ocorreu um erro inesperado.')
       setLoading(false)
     }
   }
@@ -121,11 +129,16 @@ export default function AuthForm() {
     setError(null)
     setSuccessMessage(null)
 
+    const callbackUrl =
+      slug && slug !== 'demo'
+        ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(`/${slug}`)}`
+        : `${window.location.origin}/auth/callback`
+
     supabase.auth
       .signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
+          redirectTo: callbackUrl,
         },
       })
       .then(({ error }) => {

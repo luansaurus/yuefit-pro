@@ -1,37 +1,51 @@
-import { redirect, notFound } from 'next/navigation'
-import { connection } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { getGymBySlug, getCurrentGymMembership } from '@/lib/data/gym'
+import { redirect, notFound } from 'next/navigation';
+import { connection } from 'next/server';
+import { createClient } from '@/lib/supabase/server';
+import { getGymBySlug, getCurrentGymMembership } from '@/lib/data/gym';
+import {
+  getActiveProfileCookie,
+  resolveActiveProfile,
+} from '@/lib/roles/activeProfile';
+import { getHomePath } from '@/lib/roles/homePath';
+import type { AvailableProfile } from '@/lib/roles/types';
 
-export const instant = false
+export const instant = false;
 
 export default async function GymRootPage({
   params,
 }: {
-  params: Promise<{ slug: string }>
+  params: Promise<{ slug: string }>;
 }) {
-  await connection()
+  await connection();
 
-  const { slug } = await params
-  const gym = await getGymBySlug(slug)
+  const { slug } = await params;
+  const gym = await getGymBySlug(slug);
 
-  if (!gym) notFound()
+  if (!gym) notFound();
 
-  const { user, permissions, hasMembership } = await getCurrentGymMembership(gym.id)
+  const { user, permissions, hasMembership } = await getCurrentGymMembership(
+    gym.id
+  );
 
   if (!user) {
-    redirect(`/${slug}/login`)
+    redirect(`/${slug}/login`);
   }
 
-  const supabase = await createClient()
-  const { data: profile } = await supabase
-    .from('users')
-    .select('onboarding_completed, last_gym_id')
-    .eq('id', user.id)
-    .single()
+  const supabase = await createClient();
+  const [{ data: profile }, activeCookie] = await Promise.all([
+    supabase
+      .from('users')
+      .select('onboarding_completed, last_gym_id')
+      .eq('id', user.id)
+      .single(),
+    getActiveProfileCookie(),
+  ]);
 
-  if (!profile?.onboarding_completed || (!hasMembership && !permissions.isSuperAdmin)) {
-    redirect(`/${slug}/onboarding`)
+  if (
+    !profile?.onboarding_completed ||
+    (!hasMembership && !permissions.isSuperAdmin)
+  ) {
+    redirect(`/${slug}/onboarding`);
   }
 
   // Atualiza a última academia acessada (somente se mudou) e registra o log
@@ -42,7 +56,38 @@ export default async function GymRootPage({
     supabase
       .from('access_logs')
       .insert({ user_id: user.id, gym_id: gym.id, event_type: 'access' }),
-  ])
+  ]);
 
-  redirect(`/${slug}/student`)
+  // Perfis disponíveis do usuário NESSA academia, em ordem de privilégio (admin > personal > student)
+  const gymProfiles: AvailableProfile[] = [];
+  const baseGym = {
+    gymId: gym.id,
+    gymSlug: gym.slug,
+    gymName: gym.name,
+    gymLogoUrl: gym.logo_url ?? null,
+  };
+
+  if (permissions.isAdmin || permissions.isSuperAdmin) {
+    gymProfiles.push({ role: 'admin', ...baseGym });
+  }
+  if (permissions.isPersonal || permissions.isAdmin || permissions.isSuperAdmin) {
+    gymProfiles.push({ role: 'personal', ...baseGym });
+  }
+  if (
+    permissions.isStudent ||
+    permissions.isPersonal ||
+    permissions.isAdmin ||
+    permissions.isSuperAdmin
+  ) {
+    gymProfiles.push({ role: 'student', ...baseGym });
+  }
+
+  const resolvedFromCookie = resolveActiveProfile(gymProfiles, activeCookie);
+  const targetProfile = resolvedFromCookie ?? gymProfiles[0];
+
+  if (!targetProfile) {
+    redirect('/hub');
+  }
+
+  redirect(getHomePath(targetProfile));
 }
