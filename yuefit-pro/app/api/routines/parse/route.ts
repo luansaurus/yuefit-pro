@@ -22,8 +22,20 @@ export async function POST(request: Request) {
     const rawText = (formData.get('text') as string | null) || ''
     const file = formData.get('file') as File | null
 
-    const input = await extractRoutineInput(rawText, file)
-    const parsed = await parseRoutineWithGroq(input)
+    const [input, { data: dbExercises }] = await Promise.all([
+      extractRoutineInput(rawText, file),
+      supabase.from('exercises').select('name').order('name').limit(250),
+    ])
+
+    const knownExercises = (dbExercises || [])
+      .map((ex) => ex.name)
+      .filter((name): name is string => Boolean(name))
+
+    const parsed = await parseRoutineWithGroq({
+      ...input,
+      knownExercises,
+    })
+
     const result = sanitizeParsedRoutine(parsed)
 
     if (result.workouts.length === 0) {
@@ -51,7 +63,10 @@ export async function POST(request: Request) {
 
     console.error('Erro ao interpretar ficha:', err)
     return NextResponse.json(
-      { error: 'Não foi possível interpretar a ficha. Tente novamente em alguns instantes.' },
+      {
+        error:
+          'Não foi possível interpretar a ficha. Tente novamente em alguns instantes.',
+      },
       { status: 500 }
     )
   }
