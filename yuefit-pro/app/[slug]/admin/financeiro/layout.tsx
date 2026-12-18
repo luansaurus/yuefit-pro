@@ -1,4 +1,4 @@
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { getGymBySlug } from '@/lib/data/gym';
 import { getContracts } from '@/lib/data/contracts';
@@ -18,10 +18,6 @@ export default async function AdminFinanceiroLayout({
   const { slug } = await params;
   const gym = await getGymBySlug(slug);
   if (!gym) notFound();
-
-  if (gym.settings.enable_financial === false) {
-    redirect(`/${slug}/admin`);
-  }
 
   const scope = { type: 'gym' as const, gymId: gym.id };
   const [invoices, contracts] = await Promise.all([

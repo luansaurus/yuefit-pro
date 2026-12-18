@@ -15,13 +15,15 @@ import { useCamera } from '@/hooks/useCamera'
 import type { WorkoutInput } from '@/types'
 
 type ImportRoutineModalProps = {
-  isOpen: boolean
-  onClose: () => void
-  onImported: (routineName: string, workouts: WorkoutInput[]) => void
-}
+  isOpen: boolean;
+  gymId: string;
+  onClose: () => void;
+  onImported: (routineName: string, workouts: WorkoutInput[]) => void;
+};
 
 export default function ImportRoutineModal({
   isOpen,
+  gymId,
   onClose,
   onImported,
 }: ImportRoutineModalProps) {
@@ -80,6 +82,7 @@ export default function ImportRoutineModal({
 
     try {
       const formData = new FormData()
+      formData.append('gymId', gymId);
       if (importText.trim()) formData.append('text', importText.trim())
       if (importFile) formData.append('file', importFile)
 

@@ -1,6 +1,6 @@
-'use client'
+'use client';
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState } from 'react';
 import {
   CheckCircle2,
   CheckSquare,
@@ -8,6 +8,7 @@ import {
   FolderOpen,
   Layers,
   Loader2,
+  Lock,
   Plus,
   Search,
   Sparkles,
@@ -15,13 +16,13 @@ import {
   Trash2,
   Users,
   X,
-} from 'lucide-react'
-import { createClient } from '@/lib/supabase/client'
-import { useToast } from '@/contexts/ToastContext'
-import { WEEK_DAYS_SHORT } from '@/lib/constants'
-import ImportRoutineModal from '@/components/routine/ImportRoutineModal'
-import type { ExerciseInput, WorkoutInput } from '@/types'
-import type { TrainerStudentItem } from './TrainerDashboard'
+} from 'lucide-react';
+import { createClient } from '@/lib/supabase/client';
+import { useToast } from '@/contexts/ToastContext';
+import { WEEK_DAYS_SHORT } from '@/lib/constants';
+import ImportRoutineModal from '@/components/routine/ImportRoutineModal';
+import type { ExerciseInput, WorkoutInput } from '@/types';
+import type { TrainerStudentItem } from '@/features/students/types';
 
 function createEmptyExercise(): ExerciseInput {
   return {
@@ -31,7 +32,7 @@ function createEmptyExercise(): ExerciseInput {
     reps: '10-12',
     technique: 'Padrão',
     notes: '',
-  }
+  };
 }
 
 function createInitialWorkout(): WorkoutInput {
@@ -41,94 +42,99 @@ function createInitialWorkout(): WorkoutInput {
     targetDays: [],
     isDuo: false,
     exercises: [createEmptyExercise()],
-  }
+  };
 }
 
 export default function BatchRoutinesTab({
   gymId,
   students,
+  aiImportAllowed = false,
 }: {
-  gymId: string
-  students: TrainerStudentItem[]
+  gymId: string;
+  students: TrainerStudentItem[];
+  aiImportAllowed?: boolean;
 }) {
-  const supabase = createClient()
-  const toast = useToast()
+  const supabase = createClient();
+  const toast = useToast();
 
-  const [routineName, setRoutineName] = useState('')
+  const [routineName, setRoutineName] = useState('');
   const [workouts, setWorkouts] = useState<WorkoutInput[]>(() => [
     createInitialWorkout(),
-  ])
+  ]);
   const [activeWorkoutId, setActiveWorkoutId] = useState<string>(
     () => workouts[0]?.id || ''
-  )
+  );
 
-  const [showImportModal, setShowImportModal] = useState(false)
-  const [importedBanner, setImportedBanner] = useState(false)
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importedBanner, setImportedBanner] = useState(false);
 
-  const [studentSearch, setStudentSearch] = useState('')
-  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([])
-  const [saving, setSaving] = useState(false)
+  const [studentSearch, setStudentSearch] = useState('');
+  const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
 
   const activeWorkout =
-    workouts.find((w) => w.id === activeWorkoutId) || workouts[0]
+    workouts.find((w) => w.id === activeWorkoutId) || workouts[0];
 
   const filteredStudents = useMemo(() => {
-    const q = studentSearch.trim().toLowerCase()
-    if (!q) return students
+    const q = studentSearch.trim().toLowerCase();
+    if (!q) return students;
     return students.filter(
       (s) =>
         s.name.toLowerCase().includes(q) ||
         (s.email || '').toLowerCase().includes(q)
-    )
-  }, [students, studentSearch])
+    );
+  }, [students, studentSearch]);
 
-  function handleImportedRoutine(name: string, importedWorkouts: WorkoutInput[]) {
-    setRoutineName(name)
-    setWorkouts(importedWorkouts)
+  function handleImportedRoutine(
+    name: string,
+    importedWorkouts: WorkoutInput[]
+  ) {
+    setRoutineName(name);
+    setWorkouts(importedWorkouts);
     if (importedWorkouts.length > 0) {
-      setActiveWorkoutId(importedWorkouts[0].id)
+      setActiveWorkoutId(importedWorkouts[0].id);
     }
-    setImportedBanner(true)
+    setImportedBanner(true);
   }
 
   function handleAddWorkout() {
-    const nextLetter = String.fromCharCode(65 + workouts.length)
+    const nextLetter = String.fromCharCode(65 + workouts.length);
     const next: WorkoutInput = {
       id: 'temp-' + crypto.randomUUID(),
       name: `Treino ${nextLetter}`,
       targetDays: [],
       isDuo: false,
       exercises: [createEmptyExercise()],
-    }
-    setWorkouts((prev) => [...prev, next])
-    setActiveWorkoutId(next.id)
+    };
+    setWorkouts((prev) => [...prev, next]);
+    setActiveWorkoutId(next.id);
   }
 
   function handleRemoveWorkout(id: string) {
-    if (workouts.length <= 1) return
-    const remaining = workouts.filter((w) => w.id !== id)
-    setWorkouts(remaining)
+    if (workouts.length <= 1) return;
+    const remaining = workouts.filter((w) => w.id !== id);
+    setWorkouts(remaining);
     if (activeWorkoutId === id) {
-      setActiveWorkoutId(remaining[0].id)
+      setActiveWorkoutId(remaining[0].id);
     }
   }
 
   function updateWorkout(id: string, field: keyof WorkoutInput, value: unknown) {
     setWorkouts((prev) =>
       prev.map((w) => (w.id === id ? { ...w, [field]: value } : w))
-    )
+    );
   }
 
   function toggleDay(workoutId: string, dayValue: number) {
     setWorkouts((prev) =>
       prev.map((w) => {
-        if (w.id !== workoutId) return w
+        if (w.id !== workoutId) return w;
         const days = w.targetDays.includes(dayValue)
           ? w.targetDays.filter((d) => d !== dayValue)
-          : [...w.targetDays, dayValue].sort()
-        return { ...w, targetDays: days }
+          : [...w.targetDays, dayValue].sort();
+        return { ...w, targetDays: days };
       })
-    )
+    );
   }
 
   function handleAddExercise(workoutId: string) {
@@ -138,7 +144,7 @@ export default function BatchRoutinesTab({
           ? { ...w, exercises: [...w.exercises, createEmptyExercise()] }
           : w
       )
-    )
+    );
   }
 
   function handleRemoveExercise(workoutId: string, exerciseId: string) {
@@ -148,7 +154,7 @@ export default function BatchRoutinesTab({
           ? { ...w, exercises: w.exercises.filter((e) => e.id !== exerciseId) }
           : w
       )
-    )
+    );
   }
 
   function updateExercise(
@@ -168,7 +174,7 @@ export default function BatchRoutinesTab({
             }
           : w
       )
-    )
+    );
   }
 
   function toggleStudent(userId: string) {
@@ -176,35 +182,35 @@ export default function BatchRoutinesTab({
       prev.includes(userId)
         ? prev.filter((id) => id !== userId)
         : [...prev, userId]
-    )
+    );
   }
 
   function handleSelectAllFiltered() {
-    const ids = filteredStudents.map((s) => s.userId)
-    setSelectedStudentIds((prev) => Array.from(new Set([...prev, ...ids])))
+    const ids = filteredStudents.map((s) => s.userId);
+    setSelectedStudentIds((prev) => Array.from(new Set([...prev, ...ids])));
   }
 
   async function handleAssignBatch(e: React.FormEvent) {
-    e.preventDefault()
+    e.preventDefault();
 
     if (!routineName.trim()) {
-      toast.error('Informe o nome da ficha.')
-      return
+      toast.error('Informe o nome da ficha.');
+      return;
     }
     if (selectedStudentIds.length === 0) {
-      toast.error('Selecione pelo menos um aluno.')
-      return
+      toast.error('Selecione pelo menos um aluno.');
+      return;
     }
 
     const hasEmptyExercise = workouts.some((w) =>
       w.exercises.some((ex) => !ex.name.trim())
-    )
+    );
     if (hasEmptyExercise) {
-      toast.error('Preencha o nome de todos os exercícios antes de atribuir.')
-      return
+      toast.error('Preencha o nome de todos os exercícios antes de atribuir.');
+      return;
     }
 
-    setSaving(true)
+    setSaving(true);
     try {
       for (const targetUserId of selectedStudentIds) {
         const clonedPayload = workouts.map((w) => ({
@@ -212,14 +218,16 @@ export default function BatchRoutinesTab({
           name: w.name.trim() || 'Treino',
           targetDays: w.targetDays,
           isDuo: w.isDuo,
-          exercises: w.exercises.map(({ name, sets, reps, technique, notes }) => ({
-            name: name.trim(),
-            sets,
-            reps,
-            technique,
-            notes,
-          })),
-        }))
+          exercises: w.exercises.map(
+            ({ name, sets, reps, technique, notes }) => ({
+              name: name.trim(),
+              sets,
+              reps,
+              technique,
+              notes,
+            })
+          ),
+        }));
 
         const { error } = await supabase.rpc('save_routine_for_student', {
           p_routine_id: null as unknown as string,
@@ -227,37 +235,44 @@ export default function BatchRoutinesTab({
           p_gym_id: gymId,
           p_name: routineName.trim(),
           p_workouts: clonedPayload,
-        })
+        });
 
-        if (error) throw error
+        if (error) throw error;
       }
 
       toast.success(
         `Ficha "${routineName.trim()}" atribuída para ${selectedStudentIds.length} aluno(s)! Cada um recebeu uma cópia independente.`
-      )
+      );
 
-      const fresh = createInitialWorkout()
-      setRoutineName('')
-      setWorkouts([fresh])
-      setActiveWorkoutId(fresh.id)
-      setSelectedStudentIds([])
-      setImportedBanner(false)
-    } catch (err: any) {
-      toast.error('Erro ao atribuir em lote: ' + (err?.message || ''))
+      const fresh = createInitialWorkout();
+      setRoutineName('');
+      setWorkouts([fresh]);
+      setActiveWorkoutId(fresh.id);
+      setSelectedStudentIds([]);
+      setImportedBanner(false);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '';
+      toast.error('Erro ao atribuir em lote: ' + msg);
     } finally {
-      setSaving(false)
+      setSaving(false);
     }
   }
 
   return (
     <>
-      <ImportRoutineModal
-        isOpen={showImportModal}
-        onClose={() => setShowImportModal(false)}
-        onImported={handleImportedRoutine}
-      />
+      {aiImportAllowed && (
+        <ImportRoutineModal
+          isOpen={showImportModal}
+          gymId={gymId}
+          onClose={() => setShowImportModal(false)}
+          onImported={handleImportedRoutine}
+        />
+      )}
 
-      <form onSubmit={handleAssignBatch} className="space-y-5 animate-fade-in-up">
+      <form
+        onSubmit={handleAssignBatch}
+        className="space-y-5 animate-fade-in-up"
+      >
         {/* Cabeçalho + Editor da Ficha */}
         <section className="rounded-[2rem] bg-surface border border-border p-5 sm:p-6 space-y-4">
           <div>
@@ -271,28 +286,54 @@ export default function BatchRoutinesTab({
           </div>
 
           {/* Botão Importar com IA */}
-          <button
-            type="button"
-            onClick={() => setShowImportModal(true)}
-            className="w-full p-4 rounded-3xl border border-dashed border-accent/40 bg-background/50 hover:border-accent transition-all flex items-center justify-between gap-3 text-left group active:scale-[0.99] cursor-pointer"
-          >
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-2xl bg-secondary text-white flex items-center justify-center shrink-0">
-                <Sparkles className="w-5 h-5 text-accent" />
+          {aiImportAllowed ? (
+            <button
+              type="button"
+              onClick={() => setShowImportModal(true)}
+              className="w-full p-4 rounded-3xl border border-dashed border-accent/40 bg-background/50 hover:border-accent transition-all flex items-center justify-between gap-3 text-left group active:scale-[0.99] cursor-pointer"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-secondary text-white flex items-center justify-center shrink-0">
+                  <Sparkles className="w-5 h-5 text-accent" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-heading font-bold text-sm text-text-primary">
+                    Importar ficha com IA
+                  </p>
+                  <p className="text-xs text-text-secondary truncate mt-0.5">
+                    Foto, PDF ou texto para preencher tudo automaticamente
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <p className="font-heading font-bold text-sm text-text-primary">
-                  Importar ficha com IA
-                </p>
-                <p className="text-xs text-text-secondary truncate mt-0.5">
-                  Foto, PDF ou texto para preencher tudo automaticamente
-                </p>
+              <span className="px-3.5 py-2 rounded-full bg-accent text-[#030407] text-xs font-black shrink-0 shadow-neon">
+                Importar
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled
+              title="Fale com o suporte para ativar"
+              className="w-full p-4 rounded-3xl border border-dashed border-border bg-background/40 opacity-65 flex items-center justify-between gap-3 text-left cursor-not-allowed"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-10 h-10 rounded-2xl bg-surface border border-border text-text-secondary flex items-center justify-center shrink-0">
+                  <Lock className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-heading font-bold text-sm text-text-primary">
+                    Módulo de IA não contratado
+                  </p>
+                  <p className="text-xs text-text-secondary truncate mt-0.5">
+                    Fale com o suporte para ativar
+                  </p>
+                </div>
               </div>
-            </div>
-            <span className="px-3.5 py-2 rounded-full bg-accent text-[#030407] text-xs font-black shrink-0 shadow-neon">
-              Importar
-            </span>
-          </button>
+              <span className="px-3 py-1.5 rounded-full bg-surface border border-border text-text-secondary text-[11px] font-bold shrink-0">
+                Indisponível
+              </span>
+            </button>
+          )}
 
           {importedBanner && (
             <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-secondary/25 border border-secondary/50 text-text-primary text-xs font-bold">
@@ -387,7 +428,7 @@ export default function BatchRoutinesTab({
                 </label>
                 <div className="grid grid-cols-7 gap-1.5">
                   {WEEK_DAYS_SHORT.map((day) => {
-                    const picked = activeWorkout.targetDays.includes(day.value)
+                    const picked = activeWorkout.targetDays.includes(day.value);
                     return (
                       <button
                         key={day.value}
@@ -401,7 +442,7 @@ export default function BatchRoutinesTab({
                       >
                         {day.label}
                       </button>
-                    )
+                    );
                   })}
                 </div>
               </div>
@@ -562,7 +603,7 @@ export default function BatchRoutinesTab({
           ) : (
             <div className="max-h-60 overflow-y-auto space-y-2 pr-1">
               {filteredStudents.map((st) => {
-                const checked = selectedStudentIds.includes(st.userId)
+                const checked = selectedStudentIds.includes(st.userId);
                 return (
                   <label
                     key={st.userId}
@@ -589,7 +630,7 @@ export default function BatchRoutinesTab({
                       )}
                     </div>
                   </label>
-                )
+                );
               })}
             </div>
           )}
@@ -609,5 +650,5 @@ export default function BatchRoutinesTab({
         </section>
       </form>
     </>
-  )
+  );
 }

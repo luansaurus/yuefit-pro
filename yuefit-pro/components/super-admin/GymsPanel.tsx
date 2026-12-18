@@ -10,25 +10,46 @@ import {
   Plus,
   Power,
   Search,
+  Sparkles,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useToast } from '@/contexts/ToastContext';
 import { switchProfile } from '@/lib/roles/actions';
+import { setAiModuleEntitlement } from '@/lib/super-admin/entitlementActions';
 import type { GymRow, MembershipRow, UserRow } from '@/components/admin/types';
 import CrudFormModal from '@/components/ui/CrudFormModal';
+import SettingToggle from '@/components/ui/SettingToggle';
 import CreateGymForm from './CreateGymForm';
 import EditGymForm from './EditGymForm';
+
+export type AiEntitlementRow = {
+  gym_id: string;
+  user_id: string | null;
+  enabled: boolean;
+  expires_at: string | null;
+};
 
 type GymsPanelProps = {
   initialGyms: GymRow[];
   initialUsers: UserRow[];
   initialMemberships: MembershipRow[];
+  initialEntitlements: AiEntitlementRow[];
 };
+
+function entitlementKey(gymId: string, userId: string | null): string {
+  return `${gymId}:${userId ?? 'gym'}`;
+}
+
+function toDateInputValue(iso: string | null): string {
+  if (!iso) return '';
+  return iso.slice(0, 10);
+}
 
 export default function GymsPanel({
   initialGyms,
   initialUsers,
   initialMemberships,
+  initialEntitlements,
 }: GymsPanelProps) {
   const supabase = createClient();
   const toast = useToast();
@@ -39,6 +60,11 @@ export default function GymsPanel({
   const [gyms, setGyms] = useState<GymRow[]>(initialGyms);
   const [memberships, setMemberships] =
     useState<MembershipRow[]>(initialMemberships);
+  const [entitlements, setEntitlements] =
+    useState<AiEntitlementRow[]>(initialEntitlements);
+  const [savingEntitlementKey, setSavingEntitlementKey] = useState<
+    string | null
+  >(null);
 
   const [expandedGymId, setExpandedGymId] = useState<string | null>(null);
   const [isCreateGymModalOpen, setIsCreateGymModalOpen] = useState(false);
@@ -62,6 +88,61 @@ export default function GymsPanel({
         g.name.toLowerCase().includes(q) || g.slug.toLowerCase().includes(q)
     );
   }, [gyms, gymSearch]);
+
+  const userMap = useMemo(
+    () => new Map(initialUsers.map((u) => [u.id, u])),
+    [initialUsers]
+  );
+
+  function findEntitlement(
+    gymId: string,
+    userId: string | null
+  ): AiEntitlementRow | undefined {
+    return entitlements.find(
+      (e) => e.gym_id === gymId && e.user_id === userId
+    );
+  }
+
+  async function saveEntitlement(params: {
+    gymId: string;
+    userId: string | null;
+    enabled: boolean;
+    expiresAt: string | null;
+  }) {
+    const key = entitlementKey(params.gymId, params.userId);
+    const previous = entitlements;
+
+    // Atualização otimista
+    setEntitlements((prev) => {
+      const idx = prev.findIndex(
+        (e) => e.gym_id === params.gymId && e.user_id === params.userId
+      );
+      const nextRow: AiEntitlementRow = {
+        gym_id: params.gymId,
+        user_id: params.userId,
+        enabled: params.enabled,
+        expires_at: params.expiresAt,
+      };
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = nextRow;
+        return copy;
+      }
+      return [...prev, nextRow];
+    });
+
+    setSavingEntitlementKey(key);
+    const res = await setAiModuleEntitlement(params);
+    setSavingEntitlementKey(null);
+
+    if (!res.ok) {
+      setEntitlements(previous);
+      toast.error(`Erro ao atualizar módulo de IA: ${res.error}`);
+      return;
+    }
+
+    toast.success('Módulo de IA atualizado!');
+  }
 
   function upsertMembershipState(updated: MembershipRow) {
     setMemberships((prev) => {
@@ -140,10 +221,14 @@ export default function GymsPanel({
               const isBusy = busyGymId === gym.id;
               const isSwitchingThis =
                 isPendingSwitch && switchingSlug === gym.slug;
-              const gymMembersCount = memberships.filter(
-                (m) => m.gym_id === gym.id
-              ).length;
-              const settings = (gym.settings || {}) as Record<string, boolean>;
+              const gymMembers = memberships.filter((m) => m.gym_id === gym.id);
+              const gymPersonals = gymMembers.filter(
+                (m) => m.is_personal && m.status === 'active'
+              );
+              const gymAi = findEntitlement(gym.id, null);
+              const gymAiEnabled = Boolean(gymAi?.enabled);
+              const gymAiExpires = gymAi?.expires_at ?? null;
+              const gymKey = entitlementKey(gym.id, null);
 
               return (
                 <div
@@ -190,7 +275,7 @@ export default function GymsPanel({
                           </span>
                         </div>
                         <p className="text-[11px] text-text-secondary truncate mt-0.5">
-                          /{gym.slug} • {gymMembersCount} membro(s)
+                          /{gym.slug} • {gymMembers.length} membro(s)
                         </p>
                       </div>
                     </div>
@@ -232,7 +317,7 @@ export default function GymsPanel({
                         onClick={() =>
                           setExpandedGymId(isExpanded ? null : gym.id)
                         }
-                        title="Ver detalhes"
+                        title="Ver detalhes e módulos"
                         className="p-2 rounded-xl border border-border bg-surface text-text-secondary hover:text-text-primary transition cursor-pointer"
                       >
                         <ChevronDown
@@ -245,8 +330,8 @@ export default function GymsPanel({
                   </div>
 
                   {isExpanded && (
-                    <div className="px-4 pb-4 pt-3 border-t border-border/50 space-y-2.5 text-xs">
-                      <div className="flex flex-wrap items-center gap-2">
+                    <div className="px-4 pb-4 pt-3 border-t border-border/50 space-y-4 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface border border-border text-[11px]">
                           <span
                             className="w-2.5 h-2.5 rounded-full"
@@ -257,30 +342,6 @@ export default function GymsPanel({
                           Cor primária: {gym.primary_color || 'Padrão'}
                         </span>
 
-                        <span
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                            settings.enable_financial !== false
-                              ? 'bg-emerald-500/15 text-emerald-400'
-                              : 'bg-surface border border-border text-text-secondary'
-                          }`}
-                        >
-                          Financeiro:{' '}
-                          {settings.enable_financial !== false ? 'Ativo' : 'Off'}
-                        </span>
-
-                        <span
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                            settings.enable_ai_import
-                              ? 'bg-emerald-500/15 text-emerald-400'
-                              : 'bg-surface border border-border text-text-secondary'
-                          }`}
-                        >
-                          IA Treinos:{' '}
-                          {settings.enable_ai_import ? 'Ativo' : 'Off'}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2 pt-1">
                         <button
                           type="button"
                           disabled={isPendingSwitch}
@@ -294,6 +355,97 @@ export default function GymsPanel({
                           )}
                           Entrar como admin
                         </button>
+                      </div>
+
+                      {/* Seção Módulos */}
+                      <div className="space-y-3 pt-2 border-t border-border/50">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-accent" />
+                          Módulos
+                        </p>
+
+                        <SettingToggle
+                          label="Importar rotina com IA (academia inteira)"
+                          description="Libera importação por foto/PDF/texto para todos os personais desta unidade"
+                          checked={gymAiEnabled}
+                          loading={savingEntitlementKey === gymKey}
+                          onChange={(next) =>
+                            void saveEntitlement({
+                              gymId: gym.id,
+                              userId: null,
+                              enabled: next,
+                              expiresAt: gymAiExpires,
+                            })
+                          }
+                        />
+
+                        <div className="flex flex-wrap items-center gap-2 pl-1">
+                          <label className="text-[11px] text-text-secondary font-medium">
+                            Vencimento opcional (academia):
+                          </label>
+                          <input
+                            type="date"
+                            value={toDateInputValue(gymAiExpires)}
+                            disabled={savingEntitlementKey === gymKey}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              const iso = val ? `${val}T23:59:59Z` : null;
+                              void saveEntitlement({
+                                gymId: gym.id,
+                                userId: null,
+                                enabled: gymAiEnabled,
+                                expiresAt: iso,
+                              });
+                            }}
+                            className="rounded-xl border border-border bg-surface px-2.5 py-1 text-xs text-text-primary outline-none focus:border-accent"
+                          />
+                        </div>
+
+                        {gymPersonals.length > 0 && (
+                          <div className="space-y-2 pt-2">
+                            <p className="text-[11px] font-bold text-text-secondary">
+                              IA individual por personal ({gymPersonals.length})
+                            </p>
+
+                            <div className="space-y-2">
+                              {gymPersonals.map((member) => {
+                                const personalUser = userMap.get(
+                                  member.user_id
+                                );
+                                const pEnt = findEntitlement(
+                                  gym.id,
+                                  member.user_id
+                                );
+                                const pKey = entitlementKey(
+                                  gym.id,
+                                  member.user_id
+                                );
+
+                                return (
+                                  <SettingToggle
+                                    key={member.id}
+                                    label={
+                                      personalUser?.name ||
+                                      personalUser?.email ||
+                                      'Personal'
+                                    }
+                                    description="IA individual"
+                                    checked={Boolean(pEnt?.enabled)}
+                                    loading={savingEntitlementKey === pKey}
+                                    onChange={(next) =>
+                                      void saveEntitlement({
+                                        gymId: gym.id,
+                                        userId: member.user_id,
+                                        enabled: next,
+                                        expiresAt: pEnt?.expires_at ?? null,
+                                      })
+                                    }
+                                  />
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}

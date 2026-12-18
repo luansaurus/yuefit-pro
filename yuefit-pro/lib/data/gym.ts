@@ -1,26 +1,22 @@
-import { createClient } from '@/lib/supabase/server'
-import type { GymData, GymPermissions, GymSettings } from '@/contexts/GymContext'
-
-const DEFAULT_SETTINGS: GymSettings = {
-  enable_financial: true,
-  enable_ai_import: true,
-  allow_student_edit_routine: false,
-  auto_block_overdue_days: 5,
-}
+import { createClient } from '@/lib/supabase/server';
+import { getGymSettings } from '@/lib/data/gymSettings';
+import type { GymData, GymPermissions } from '@/contexts/GymContext';
 
 export async function getGymBySlug(slug: string): Promise<GymData | null> {
-  const supabase = await createClient()
+  const supabase = await createClient();
 
   const { data, error } = await supabase
     .from('gyms')
-    .select('id, name, slug, logo_url, primary_color, secondary_color, settings')
+    .select(
+      'id, name, slug, logo_url, primary_color, secondary_color, settings'
+    )
     .eq('slug', slug)
     .eq('is_active', true)
-    .maybeSingle()
+    .maybeSingle();
 
   if (error || !data) {
-    console.error('[getGymBySlug]', slug, error?.code, error?.message)
-    return null
+    console.error('[getGymBySlug]', slug, error?.code, error?.message);
+    return null;
   }
 
   return {
@@ -30,25 +26,22 @@ export async function getGymBySlug(slug: string): Promise<GymData | null> {
     logo_url: data.logo_url,
     primary_color: data.primary_color || '#10b981',
     secondary_color: data.secondary_color || '#0f172a',
-    settings: {
-      ...DEFAULT_SETTINGS,
-      ...((data.settings as Partial<GymSettings>) || {}),
-    },
-  }
+    settings: getGymSettings(data),
+  };
 }
 
 export async function getCurrentGymMembership(gymId: string) {
-  const supabase = await createClient()
+  const supabase = await createClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await supabase.auth.getUser();
 
   const emptyPermissions: GymPermissions = {
     isSuperAdmin: false,
     isAdmin: false,
     isPersonal: false,
     isStudent: false,
-  }
+  };
 
   if (!user) {
     return {
@@ -56,7 +49,7 @@ export async function getCurrentGymMembership(gymId: string) {
       permissions: emptyPermissions,
       hasMembership: false,
       status: null as 'active' | 'inactive' | 'overdue' | null,
-    }
+    };
   }
 
   const [{ data: profile }, { data: membership }] = await Promise.all([
@@ -71,9 +64,9 @@ export async function getCurrentGymMembership(gymId: string) {
       .eq('gym_id', gymId)
       .eq('user_id', user.id)
       .maybeSingle(),
-  ])
+  ]);
 
-  const isSuperAdmin = Boolean(profile?.is_super_admin)
+  const isSuperAdmin = Boolean(profile?.is_super_admin);
 
   return {
     user,
@@ -85,17 +78,19 @@ export async function getCurrentGymMembership(gymId: string) {
       isStudent: isSuperAdmin || Boolean(membership?.is_student),
     },
     status: (membership?.status as 'active' | 'inactive' | 'overdue') ?? null,
-  }
+  };
 }
-export async function getDefaultGymSlugForUser(userId: string): Promise<string> {
-  const supabase = await createClient()
 
-  // 1. Tenta usar a última academia acessada (last_gym_id)
+export async function getDefaultGymSlugForUser(
+  userId: string
+): Promise<string> {
+  const supabase = await createClient();
+
   const { data: profile } = await supabase
     .from('users')
     .select('last_gym_id, is_super_admin')
     .eq('id', userId)
-    .maybeSingle()
+    .maybeSingle();
 
   if (profile?.last_gym_id) {
     const { data: lastGym } = await supabase
@@ -103,10 +98,10 @@ export async function getDefaultGymSlugForUser(userId: string): Promise<string> 
       .select('slug, is_active')
       .eq('id', profile.last_gym_id)
       .eq('is_active', true)
-      .maybeSingle()
+      .maybeSingle();
 
     if (lastGym?.slug) {
-      if (profile.is_super_admin) return lastGym.slug
+      if (profile.is_super_admin) return lastGym.slug;
 
       const { data: stillMember } = await supabase
         .from('gym_members')
@@ -114,31 +109,26 @@ export async function getDefaultGymSlugForUser(userId: string): Promise<string> 
         .eq('gym_id', profile.last_gym_id)
         .eq('user_id', userId)
         .eq('status', 'active')
-        .maybeSingle()
+        .maybeSingle();
 
-      if (stillMember) return lastGym.slug
+      if (stillMember) return lastGym.slug;
     }
   }
 
-  // 2. Se não houver última academia válida, pega a primeira academia ativa vinculada
   const { data: memberships } = await supabase
     .from('gym_members')
     .select('gyms!inner(slug, is_active)')
     .eq('user_id', userId)
     .eq('status', 'active')
     .order('created_at', { ascending: false })
-    .limit(5)
+    .limit(5);
 
-  const firstActive = memberships?.find((m) => {
-    const g = m.gyms as unknown as { slug: string; is_active: boolean } | null
-    return g?.is_active && g?.slug
-  })
-
-  if (firstActive) {
-    const g = firstActive.gyms as unknown as { slug: string }
-    return g.slug
+  for (const m of memberships ?? []) {
+    const gymRel = Array.isArray(m.gyms) ? m.gyms[0] : m.gyms;
+    if (gymRel?.is_active && gymRel.slug) {
+      return gymRel.slug;
+    }
   }
 
-  // 3. Fallback final
-  return 'demo'
+  return 'demo';
 }

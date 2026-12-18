@@ -139,6 +139,7 @@ export type Database = {
       }
       gym_members: {
         Row: {
+          can_edit_own_routines: boolean
           created_at: string | null
           goal: string | null
           gym_id: string
@@ -158,6 +159,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          can_edit_own_routines?: boolean
           created_at?: string | null
           goal?: string | null
           gym_id: string
@@ -176,6 +178,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          can_edit_own_routines?: boolean
           created_at?: string | null
           goal?: string | null
           gym_id?: string
@@ -354,6 +357,62 @@ export type Database = {
           {
             foreignKeyName: "invoices_trainer_id_fkey"
             columns: ["trainer_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      module_entitlements: {
+        Row: {
+          created_at: string
+          enabled: boolean
+          expires_at: string | null
+          granted_by: string | null
+          gym_id: string
+          id: string
+          module: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          enabled?: boolean
+          expires_at?: string | null
+          granted_by?: string | null
+          gym_id: string
+          id?: string
+          module: string
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          enabled?: boolean
+          expires_at?: string | null
+          granted_by?: string | null
+          gym_id?: string
+          id?: string
+          module?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "module_entitlements_granted_by_fkey"
+            columns: ["granted_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "module_entitlements_gym_id_fkey"
+            columns: ["gym_id"]
+            isOneToOne: false
+            referencedRelation: "gyms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "module_entitlements_user_id_fkey"
+            columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "users"
             referencedColumns: ["id"]
@@ -1112,6 +1171,10 @@ export type Database = {
         }[]
       }
       get_my_partner_id: { Args: Record<PropertyKey, never>; Returns: string }
+      has_ai_import: {
+        Args: { p_gym_id: string; p_user_id: string }
+        Returns: boolean
+      }
       has_gym_role: {
         Args: { p_gym_id: string; p_roles: string[] }
         Returns: boolean
@@ -1139,6 +1202,10 @@ export type Database = {
           p_workouts: Json
         }
         Returns: string
+      }
+      set_student_routine_edit: {
+        Args: { p_gym_id: string; p_student_id: string; p_value: boolean }
+        Returns: undefined
       }
       sign_student_contract: {
         Args: {

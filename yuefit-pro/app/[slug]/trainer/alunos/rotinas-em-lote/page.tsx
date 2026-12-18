@@ -1,6 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { getCurrentGymMembership, getGymBySlug } from '@/lib/data/gym';
+import { getAiImportAccess } from '@/lib/data/entitlements';
 import { getTrainerStudents } from '@/lib/data/trainerStudents';
 import BatchRoutinesTab from '@/components/trainer/BatchRoutinesTab';
 
@@ -19,8 +20,17 @@ export default async function TrainerBatchRoutinesPage({
   const { user } = await getCurrentGymMembership(gym.id);
   if (!user) redirect(`/${slug}/login`);
 
-  const students = await getTrainerStudents(gym.id);
+  const [students, aiAccess] = await Promise.all([
+    getTrainerStudents(gym.id),
+    getAiImportAccess(gym.id, user.id),
+  ]);
   const myStudents = students.filter((s) => s.trainerId === user.id);
 
-  return <BatchRoutinesTab gymId={gym.id} students={myStudents} />;
+  return (
+    <BatchRoutinesTab
+      gymId={gym.id}
+      students={myStudents}
+      aiImportAllowed={aiAccess.allowed}
+    />
+  );
 }

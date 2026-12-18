@@ -1,7 +1,7 @@
-'use client'
+'use client';
 
-import { useEffect, useMemo, useState } from 'react'
-import Link from 'next/link'
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -10,6 +10,7 @@ import {
   Dumbbell,
   FolderOpen,
   Loader2,
+  Lock,
   Plus,
   Search,
   Sparkles,
@@ -17,21 +18,21 @@ import {
   Trash2,
   Users,
   X,
-} from 'lucide-react'
-import { WEEK_DAYS_SHORT } from '@/lib/constants'
-import { createClient } from '@/lib/supabase/client'
-import { useOptionalGym } from '@/contexts/GymContext'
-import { useRoutineForm } from '@/hooks/useRoutineForm'
-import ImportRoutineModal from '@/components/routine/ImportRoutineModal'
-import WorkoutTabs from '@/components/routine/WorkoutTabs'
-import ExerciseEditor from '@/components/routine/ExerciseEditor'
-import PageSkeleton from './ui/PageSkeleton'
+} from 'lucide-react';
+import { WEEK_DAYS_SHORT } from '@/lib/constants';
+import { createClient } from '@/lib/supabase/client';
+import { useOptionalGym } from '@/contexts/GymContext';
+import { useRoutineForm } from '@/hooks/useRoutineForm';
+import ImportRoutineModal from '@/components/routine/ImportRoutineModal';
+import WorkoutTabs from '@/components/routine/WorkoutTabs';
+import ExerciseEditor from '@/components/routine/ExerciseEditor';
+import PageSkeleton from './ui/PageSkeleton';
 
 type ExtraStudentOption = {
-  id: string
-  name: string
-  email: string | null
-}
+  id: string;
+  name: string;
+  email: string | null;
+};
 
 export default function RoutineForm({
   routineId,
@@ -40,23 +41,28 @@ export default function RoutineForm({
   studentName,
   backHref,
   redirectTo,
+  aiImportAllowed = false,
 }: {
-  routineId?: string
-  targetUserId?: string
-  gymId?: string
-  studentName?: string
-  backHref?: string
-  redirectTo?: string
+  routineId?: string;
+  targetUserId?: string;
+  gymId?: string;
+  studentName?: string;
+  backHref?: string;
+  redirectTo?: string;
+  aiImportAllowed?: boolean;
 }) {
-  const gymCtx = useOptionalGym()
+  const gymCtx = useOptionalGym();
+  const effectiveGymId = gymId ?? gymCtx?.gym.id;
   const resolvedBackHref =
-    backHref || (gymCtx ? gymCtx.gymPath('/student/routines') : '/routines')
+    backHref || (gymCtx ? gymCtx.gymPath('/student/routines') : '/routines');
 
-  const [extraStudentIds, setExtraStudentIds] = useState<string[]>([])
-  const [availableStudents, setAvailableStudents] = useState<ExtraStudentOption[]>([])
-  const [loadingExtraStudents, setLoadingExtraStudents] = useState(false)
-  const [showExtraStudents, setShowExtraStudents] = useState(false)
-  const [studentSearch, setStudentSearch] = useState('')
+  const [extraStudentIds, setExtraStudentIds] = useState<string[]>([]);
+  const [availableStudents, setAvailableStudents] = useState<
+    ExtraStudentOption[]
+  >([]);
+  const [loadingExtraStudents, setLoadingExtraStudents] = useState(false);
+  const [showExtraStudents, setShowExtraStudents] = useState(false);
+  const [studentSearch, setStudentSearch] = useState('');
 
   const {
     isEditing,
@@ -87,97 +93,101 @@ export default function RoutineForm({
     routineId,
     targetUserId,
     extraTargetUserIds: extraStudentIds,
-    gymId,
+    gymId: effectiveGymId,
     redirectTo: redirectTo || resolvedBackHref,
-  })
+  });
 
-  const [showImportModal, setShowImportModal] = useState(false)
-  const [importedBanner, setImportedBanner] = useState(false)
-  const [activeSearchId, setActiveSearchId] = useState<string | null>(null)
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importedBanner, setImportedBanner] = useState(false);
+  const [activeSearchId, setActiveSearchId] = useState<string | null>(null);
 
-  const canAssignMultiple = !isEditing && Boolean(targetUserId && gymId)
+  const canAssignMultiple =
+    !isEditing && Boolean(targetUserId && effectiveGymId);
 
-useEffect(() => {
-    if (!canAssignMultiple || !gymId || !targetUserId) return
-    const currentGymId = gymId
-    const currentTargetUserId = targetUserId
-    let active = true
+  useEffect(() => {
+    if (!canAssignMultiple || !effectiveGymId || !targetUserId) return;
+    const currentGymId = effectiveGymId;
+    const currentTargetUserId = targetUserId;
+    let active = true;
 
     async function loadOtherStudents() {
-      setLoadingExtraStudents(true)
-      const supabase = createClient()
+      setLoadingExtraStudents(true);
+      const supabase = createClient();
 
       const { data: members } = await supabase
         .from('gym_members')
         .select('user_id')
         .eq('gym_id', currentGymId)
-        .eq('is_student', true)
+        .eq('is_student', true);
 
       const ids = (members || [])
         .map((m) => m.user_id)
-        .filter((id) => id !== currentTargetUserId)
+        .filter((id) => id !== currentTargetUserId);
 
-      if (!active) return
+      if (!active) return;
 
       if (ids.length === 0) {
-        setAvailableStudents([])
-        setLoadingExtraStudents(false)
-        return
+        setAvailableStudents([]);
+        setLoadingExtraStudents(false);
+        return;
       }
 
       const { data: usersData } = await supabase
         .from('users')
         .select('id, name, email')
-        .in('id', ids)
+        .in('id', ids);
 
-      if (!active) return
+      if (!active) return;
 
       const sorted = ((usersData || []) as ExtraStudentOption[]).sort((a, b) =>
         a.name.localeCompare(b.name)
-      )
-      setAvailableStudents(sorted)
-      setLoadingExtraStudents(false)
+      );
+      setAvailableStudents(sorted);
+      setLoadingExtraStudents(false);
     }
 
-    loadOtherStudents()
+    loadOtherStudents();
     return () => {
-      active = false
-    }
-  }, [canAssignMultiple, gymId, targetUserId])
+      active = false;
+    };
+  }, [canAssignMultiple, effectiveGymId, targetUserId]);
 
   const filteredExtraStudents = useMemo(() => {
-    const q = studentSearch.trim().toLowerCase()
-    if (!q) return availableStudents
+    const q = studentSearch.trim().toLowerCase();
+    if (!q) return availableStudents;
     return availableStudents.filter(
       (s) =>
         s.name.toLowerCase().includes(q) ||
         (s.email || '').toLowerCase().includes(q)
-    )
-  }, [availableStudents, studentSearch])
+    );
+  }, [availableStudents, studentSearch]);
 
   function toggleExtraStudent(id: string) {
     setExtraStudentIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    )
+    );
   }
 
   function handleSelectAllFilteredStudents() {
-    const ids = filteredExtraStudents.map((s) => s.id)
-    setExtraStudentIds((prev) => Array.from(new Set([...prev, ...ids])))
+    const ids = filteredExtraStudents.map((s) => s.id);
+    setExtraStudentIds((prev) => Array.from(new Set([...prev, ...ids])));
   }
 
-  if (fetching) return <PageSkeleton variant="form" />
+  if (fetching) return <PageSkeleton variant="form" />;
 
   return (
     <div className="min-h-screen pb-32 bg-background text-text-primary relative selection:bg-accent/30 selection:text-accent overflow-hidden">
-      <ImportRoutineModal
-        isOpen={showImportModal}
-        onClose={() => setShowImportModal(false)}
-        onImported={(name, importedWorkouts) => {
-          applyImportedRoutine(name, importedWorkouts)
-          setImportedBanner(true)
-        }}
-      />
+      {effectiveGymId && aiImportAllowed && (
+        <ImportRoutineModal
+          isOpen={showImportModal}
+          gymId={effectiveGymId}
+          onClose={() => setShowImportModal(false)}
+          onImported={(name, importedWorkouts) => {
+            applyImportedRoutine(name, importedWorkouts);
+            setImportedBanner(true);
+          }}
+        />
+      )}
 
       <header className="h-18 border-b border-border bg-background/85 backdrop-blur-xl sticky top-0 z-30">
         <div className="max-w-xl mx-auto px-5 h-full flex items-center justify-between gap-3">
@@ -209,31 +219,59 @@ useEffect(() => {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-6 animate-fade-in-up delay-100">
-          {!isEditing && (
-            <button
-              type="button"
-              onClick={() => setShowImportModal(true)}
-              className="w-full p-4 rounded-3xl border border-dashed border-accent/40 bg-surface hover:border-accent transition-all flex items-center justify-between gap-3 text-left group active:scale-[0.99] cursor-pointer"
-            >
-              <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-11 h-11 rounded-2xl bg-secondary text-white flex items-center justify-center shrink-0">
-                  <Sparkles className="w-5 h-5 text-accent" />
+        <form
+          onSubmit={handleSubmit}
+          className="space-y-6 animate-fade-in-up delay-100"
+        >
+          {!isEditing &&
+            (aiImportAllowed && effectiveGymId ? (
+              <button
+                type="button"
+                onClick={() => setShowImportModal(true)}
+                className="w-full p-4 rounded-3xl border border-dashed border-accent/40 bg-surface hover:border-accent transition-all flex items-center justify-between gap-3 text-left group active:scale-[0.99] cursor-pointer"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-11 h-11 rounded-2xl bg-secondary text-white flex items-center justify-center shrink-0">
+                    <Sparkles className="w-5 h-5 text-accent" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-heading font-bold text-sm text-text-primary">
+                      Importar ficha com IA
+                    </p>
+                    <p className="text-xs text-text-secondary truncate mt-0.5">
+                      Foto, PDF ou texto para preencher tudo automaticamente
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <p className="font-heading font-bold text-sm text-text-primary">
-                    Importar ficha com IA
-                  </p>
-                  <p className="text-xs text-text-secondary truncate mt-0.5">
-                    Foto, PDF ou texto para preencher tudo automaticamente
-                  </p>
+                <span className="px-3.5 py-2 rounded-full bg-accent text-[#030407] text-xs font-black shrink-0 shadow-neon">
+                  Importar
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled
+                title="Fale com o suporte para ativar"
+                className="w-full p-4 rounded-3xl border border-dashed border-border bg-surface/60 opacity-65 flex items-center justify-between gap-3 text-left cursor-not-allowed"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-11 h-11 rounded-2xl bg-background border border-border text-text-secondary flex items-center justify-center shrink-0">
+                    <Lock className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-heading font-bold text-sm text-text-primary">
+                      Módulo de IA não contratado
+                    </p>
+                    <p className="text-xs text-text-secondary truncate mt-0.5">
+                      Fale com o suporte para ativar
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <span className="px-3.5 py-2 rounded-full bg-accent text-[#030407] text-xs font-black shrink-0 shadow-neon">
-                Importar
-              </span>
-            </button>
-          )}
+                <span className="px-3 py-1.5 rounded-full bg-background border border-border text-text-secondary text-[11px] font-bold shrink-0">
+                  Indisponível
+                </span>
+              </button>
+            ))}
 
           {importedBanner && (
             <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-secondary/25 border border-secondary/50 text-text-primary text-xs font-bold">
@@ -357,7 +395,7 @@ useEffect(() => {
                       </p>
                     ) : (
                       filteredExtraStudents.map((st) => {
-                        const checked = extraStudentIds.includes(st.id)
+                        const checked = extraStudentIds.includes(st.id);
                         return (
                           <label
                             key={st.id}
@@ -384,7 +422,7 @@ useEffect(() => {
                               )}
                             </div>
                           </label>
-                        )
+                        );
                       })
                     )}
                   </div>
@@ -408,7 +446,9 @@ useEffect(() => {
                     type="text"
                     required
                     value={activeWorkout.name}
-                    onChange={(e) => updateWorkout(activeWorkout.id, 'name', e.target.value)}
+                    onChange={(e) =>
+                      updateWorkout(activeWorkout.id, 'name', e.target.value)
+                    }
                     className="flex-1 bg-transparent text-xl font-heading font-bold text-text-primary focus:outline-none border-b border-transparent focus:border-accent/50 pb-1"
                     placeholder="Nome deste Treino"
                   />
@@ -431,7 +471,9 @@ useEffect(() => {
                   </label>
                   <div className="grid grid-cols-7 gap-1.5">
                     {WEEK_DAYS_SHORT.map((day) => {
-                      const isSelected = activeWorkout.targetDays.includes(day.value)
+                      const isSelected = activeWorkout.targetDays.includes(
+                        day.value
+                      );
                       return (
                         <button
                           key={day.value}
@@ -445,7 +487,7 @@ useEffect(() => {
                         >
                           {day.label}
                         </button>
-                      )
+                      );
                     })}
                   </div>
                 </div>
@@ -459,7 +501,9 @@ useEffect(() => {
                   </h3>
                   <span className="text-xs font-semibold text-text-secondary">
                     {activeWorkout.exercises.length}{' '}
-                    {activeWorkout.exercises.length === 1 ? 'exercício' : 'exercícios'}
+                    {activeWorkout.exercises.length === 1
+                      ? 'exercício'
+                      : 'exercícios'}
                   </span>
                 </div>
 
@@ -474,7 +518,9 @@ useEffect(() => {
                     onUpdate={(field, value) =>
                       updateExercise(activeWorkout.id, ex.id, field, value)
                     }
-                    onRemove={() => handleRemoveExercise(activeWorkout.id, ex.id)}
+                    onRemove={() =>
+                      handleRemoveExercise(activeWorkout.id, ex.id)
+                    }
                     onSearchFocus={() => setActiveSearchId(ex.id)}
                     onSearchBlur={() => setActiveSearchId(null)}
                     onDragStart={(e) => handleDragStart(e, ex.id)}
@@ -514,13 +560,13 @@ useEffect(() => {
                 {isEditing
                   ? 'Salvar Alterações'
                   : extraStudentIds.length > 0
-                  ? `Salvar para ${extraStudentIds.length + 1} Alunos`
-                  : 'Finalizar e Salvar'}
+                    ? `Salvar para ${extraStudentIds.length + 1} Alunos`
+                    : 'Finalizar e Salvar'}
               </>
             )}
           </button>
         </div>
       </div>
     </div>
-  )
+  );
 }

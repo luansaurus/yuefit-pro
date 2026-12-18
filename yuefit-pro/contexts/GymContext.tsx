@@ -1,39 +1,35 @@
-'use client'
+'use client';
 
-import { createContext, useContext } from 'react'
+import { createContext, useContext } from 'react';
+import type { GymSettings } from '@/lib/data/gymSettings';
 
-export interface GymSettings {
-  enable_financial: boolean
-  enable_ai_import: boolean
-  allow_student_edit_routine: boolean
-  auto_block_overdue_days: number
-}
+export type { GymSettings };
 
 export interface GymData {
-  id: string
-  name: string
-  slug: string
-  logo_url: string | null
-  primary_color: string
-  secondary_color: string
-  settings: GymSettings
+  id: string;
+  name: string;
+  slug: string;
+  logo_url: string | null;
+  primary_color: string;
+  secondary_color: string;
+  settings: GymSettings;
 }
 
 export interface GymPermissions {
-  isSuperAdmin: boolean
-  isAdmin: boolean
-  isPersonal: boolean
-  isStudent: boolean
+  isSuperAdmin: boolean;
+  isAdmin: boolean;
+  isPersonal: boolean;
+  isStudent: boolean;
 }
 
 interface GymContextValue {
-  gym: GymData
-  permissions: GymPermissions
-  memberStatus: 'active' | 'inactive' | 'overdue' | null
-  gymPath: (path?: string) => string
+  gym: GymData;
+  permissions: GymPermissions;
+  memberStatus: 'active' | 'inactive' | 'overdue' | null;
+  gymPath: (path?: string) => string;
 }
 
-const GymContext = createContext<GymContextValue | null>(null)
+const GymContext = createContext<GymContextValue | null>(null);
 
 export function GymProvider({
   gym,
@@ -41,30 +37,31 @@ export function GymProvider({
   memberStatus,
   children,
 }: {
-  gym: GymData
-  permissions: GymPermissions
-  memberStatus: 'active' | 'inactive' | 'overdue' | null
-  children: React.ReactNode
+  gym: GymData;
+  permissions: GymPermissions;
+  memberStatus: 'active' | 'inactive' | 'overdue' | null;
+  children: React.ReactNode;
 }) {
   const gymPath = (path = '') => {
-    const clean = path.startsWith('/') ? path : `/${path}`
-    return `/${gym.slug}${clean === '/' ? '' : clean}`
-  }
+    const clean = path.startsWith('/') ? path : `/${path}`;
+    return `/${gym.slug}${clean === '/' ? '' : clean}`;
+  };
 
   return (
     <GymContext.Provider value={{ gym, permissions, memberStatus, gymPath }}>
       {children}
     </GymContext.Provider>
-  )
+  );
 }
 
 export function useGym() {
-  const ctx = useContext(GymContext)
+  const ctx = useContext(GymContext);
   if (!ctx) {
-    throw new Error('useGym deve ser usado dentro de um GymProvider.')
+    throw new Error('useGym deve ser usado dentro de um GymProvider.');
   }
-  return ctx
+  return ctx;
 }
+
 export function useOptionalGym() {
-  return useContext(GymContext)
+  return useContext(GymContext);
 }

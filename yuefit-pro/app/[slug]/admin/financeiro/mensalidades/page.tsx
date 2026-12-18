@@ -4,6 +4,7 @@ import { getGymBySlug } from '@/lib/data/gym';
 import { getBillingPlans, getScopedStudents } from '@/lib/data/billing';
 import { getContracts } from '@/lib/data/contracts';
 import { getInvoices } from '@/lib/data/invoices';
+import AutoBlockCard from '@/features/finance/AutoBlockCard';
 import InvoicesPanel from '@/features/finance/InvoicesPanel';
 
 export const instant = false;
@@ -27,14 +28,21 @@ export default async function AdminFinanceiroMensalidadesPage({
   ]);
 
   return (
-    <InvoicesPanel
-      scope={scope}
-      gymSlug={gym.slug}
-      providerName={gym.name}
-      students={students}
-      plans={plans}
-      contracts={contracts}
-      initialInvoices={invoices}
-    />
+    <div className="space-y-5">
+      <AutoBlockCard
+        gymId={gym.id}
+        initialDays={gym.settings.auto_block_overdue_days}
+      />
+
+      <InvoicesPanel
+        scope={scope}
+        gymSlug={gym.slug}
+        providerName={gym.name}
+        students={students}
+        plans={plans}
+        contracts={contracts}
+        initialInvoices={invoices}
+      />
+    </div>
   );
 }
