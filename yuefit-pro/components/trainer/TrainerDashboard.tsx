@@ -29,10 +29,10 @@ import {
 import { createClient } from '@/lib/supabase/client'
 import { useToast } from '@/contexts/ToastContext'
 import UserAvatar from '@/components/UserAvatar'
-import Header from '../Header'
 import StudentIntakeModal from '@/components/students/StudentIntakeModal'
 import TrainerSchedulePlansModal from '@/components/students/TrainerSchedulePlansModal'
 import EditStudentModal from '@/components/students/EditStudentModal'
+import ClaimStudentModal from '@/components/students/ClaimStudentModal'
 import BatchRoutinesTab from './BatchRoutinesTab'
 import type { GymPlanRow } from '@/components/students/GymPlanSelector'
 import type { TrainerBillingPlanRow } from '@/components/students/TrainerPlanScheduleSelector'
@@ -150,10 +150,14 @@ export default function TrainerDashboard({
   // Modal "Novo" aluno
   const [isNewModalOpen, setIsNewModalOpen] = useState(false)
 
-  // Modal "Editar" (dados, plano da academia, plano do personal e horários)
+  // Modal "Editar" (dados, plano do personal e horários)
   const [editingStudent, setEditingStudent] = useState<TrainerStudentItem | null>(
     null
   )
+
+  // Modal "Vincular / Assumir" (agenda + plano + 1ª mensalidade)
+  const [claimingStudent, setClaimingStudent] =
+    useState<TrainerStudentItem | null>(null)
 
   // Modal "Confirmar exclusão / desvínculo"
   const [deletingStudent, setDeletingStudent] = useState<TrainerStudentItem | null>(
@@ -329,7 +333,6 @@ export default function TrainerDashboard({
 
   return (
     <div className="min-h-screen pb-16 bg-background text-text-primary">
-      <Header />
       <main className="max-w-2xl mx-auto px-5 pt-6 space-y-5">
         {/* Hero Card */}
         <section className="rounded-[2rem] bg-surface border border-border overflow-hidden animate-fade-in-up">
@@ -638,9 +641,7 @@ export default function TrainerDashboard({
                                 <button
                                   type="button"
                                   disabled={isBusy}
-                                  onClick={() =>
-                                    applyTrainerClaim(student.userId, true)
-                                  }
+                                  onClick={() => setClaimingStudent(student)}
                                   className="px-3 py-2 rounded-xl bg-accent text-[#030407] text-xs font-bold hover:brightness-110 transition flex items-center gap-1.5 cursor-pointer"
                                 >
                                   {isBusy ? (
@@ -798,7 +799,7 @@ export default function TrainerDashboard({
         }}
       />
 
-      {/* Modal modular de Edição (dados, plano da academia, plano do personal e horários) */}
+      {/* Modal modular de Edição (dados, plano do personal e horários) */}
       <EditStudentModal
         student={editingStudent}
         onClose={() => setEditingStudent(null)}
@@ -811,6 +812,25 @@ export default function TrainerDashboard({
         occupiedTrainerSlots={occupiedSlots}
         onToggleClaim={(studentId, claim) => applyTrainerClaim(studentId, claim)}
         onSaved={(updatedStudent) => {
+          setStudents((prev) =>
+            prev.map((s) =>
+              s.userId === updatedStudent.userId ? updatedStudent : s
+            )
+          )
+          refreshOccupiedSlots()
+        }}
+      />
+
+      {/* Modal de Vínculo (dias da semana, horário na agenda e plano/mensalidade) */}
+      <ClaimStudentModal
+        student={claimingStudent}
+        onClose={() => setClaimingStudent(null)}
+        gymId={gymId}
+        trainerId={currentTrainerId}
+        trainerPlans={currentTrainerPlans}
+        configuredTrainerSlots={configuredSlots}
+        occupiedTrainerSlots={occupiedSlots}
+        onClaimed={(updatedStudent) => {
           setStudents((prev) =>
             prev.map((s) =>
               s.userId === updatedStudent.userId ? updatedStudent : s

@@ -1,9 +1,10 @@
 'use client'
 
-import { useState } from 'react'
-import { Image as ImageIcon, Loader2, Plus, UserCheck } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Building2, Camera, Image as ImageIcon, Loader2, Plus, UserCheck, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useToast } from '@/contexts/ToastContext'
+import { compressSquareLogo } from '@/lib/image/compressSquareLogo'
 import type { GymRow, MembershipRow, UserRow } from '@/components/admin/types'
 
 export default function CreateGymForm({
@@ -19,9 +20,37 @@ export default function CreateGymForm({
   const [name, setName] = useState('')
   const [slug, setSlug] = useState('')
   const [ownerId, setOwnerId] = useState(users[0]?.id || '')
-  const [logoUrl, setLogoUrl] = useState('')
+  const [logoFile, setLogoFile] = useState<File | null>(null)
+  const logoInputRef = useRef<HTMLInputElement>(null)
   const [color, setColor] = useState('#10b981')
   const [creating, setCreating] = useState(false)
+
+  const logoPreview = useMemo(
+    () => (logoFile ? URL.createObjectURL(logoFile) : null),
+    [logoFile]
+  )
+
+  useEffect(() => {
+    return () => {
+      if (logoPreview) URL.revokeObjectURL(logoPreview)
+    }
+  }, [logoPreview])
+
+  function handleLogoChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (!file.type.startsWith('image/')) {
+      toast.error('Selecione uma imagem válida (PNG, JPG ou WebP).')
+      e.target.value = ''
+      return
+    }
+    setLogoFile(file)
+  }
+
+  function clearLogo() {
+    setLogoFile(null)
+    if (logoInputRef.current) logoInputRef.current.value = ''
+  }
 
   function handleNameChange(value: string) {
     setName(value)
@@ -49,7 +78,6 @@ export default function CreateGymForm({
         name: name.trim(),
         slug: slug.trim(),
         owner_id: ownerId,
-        logo_url: logoUrl.trim() || null,
         primary_color: color,
         is_active: true,
       })
@@ -80,12 +108,38 @@ export default function CreateGymForm({
       .select('id, gym_id, user_id, is_admin, is_personal, is_student, status')
       .single()
 
+    // Envia o logo (se escolhido) depois de criar a academia, pois o caminho usa o id dela
+    let createdGym = gymData
+    if (logoFile) {
+      try {
+        const blob = await compressSquareLogo(logoFile)
+        const filePath = `gyms/${gymData.id}/logo.jpg`
+        const { error: uploadError } = await supabase.storage
+          .from('avatars')
+          .upload(filePath, blob, { contentType: 'image/jpeg', upsert: true })
+        if (uploadError) throw uploadError
+
+        const { data: publicData } = supabase.storage.from('avatars').getPublicUrl(filePath)
+        const versionedUrl = `${publicData.publicUrl}?t=${Date.now()}`
+        const { error: logoDbError } = await supabase
+          .from('gyms')
+          .update({ logo_url: versionedUrl })
+          .eq('id', gymData.id)
+        if (logoDbError) throw logoDbError
+
+        createdGym = { ...gymData, logo_url: versionedUrl }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'erro desconhecido'
+        toast.error(`Academia criada, mas o logo não foi enviado (${msg}). Envie de novo ao editar a academia.`)
+      }
+    }
+
     setCreating(false)
-    onCreated(gymData, mData || null)
+    onCreated(createdGym, mData || null)
     setName('')
     setSlug('')
-    setLogoUrl('')
-    toast.success(`Academia "${gymData.name}" criada e vinculada ao responsável!`)
+    clearLogo()
+    toast.success(`Academia "${createdGym.name}" criada e vinculada ao responsável!`)
   }
 
   return (
@@ -160,15 +214,60 @@ export default function CreateGymForm({
         <div>
           <label className="text-[10px] font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1">
             <ImageIcon className="w-3 h-3" />
-            URL do Logo (opcional)
+            Logo da academia (opcional)
           </label>
-          <input
-            type="url"
-            value={logoUrl}
-            onChange={(e) => setLogoUrl(e.target.value)}
-            placeholder="https://.../logo.png"
-            className="mt-1 w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-accent"
-          />
+          <div className="mt-1 flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => logoInputRef.current?.click()}
+              disabled={creating}
+              className="group relative w-20 h-20 shrink-0 rounded-2xl border-2 border-border bg-background overflow-hidden flex items-center justify-center cursor-pointer"
+              title="Escolher logo"
+            >
+              {logoPreview ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={logoPreview} alt="Prévia do logo" className="w-full h-full object-cover" />
+              ) : (
+                <Building2 className="w-8 h-8 text-text-secondary" />
+              )}
+              <div className="absolute inset-0 bg-black/55 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                <Camera className="w-5 h-5 text-white" />
+              </div>
+            </button>
+
+            <div className="min-w-0 text-xs text-text-secondary space-y-1.5">
+              <p>{logoFile ? logoFile.name : 'Escolha uma imagem do seu aparelho (PNG, JPG ou WebP). Ela é recortada em quadrado automaticamente.'}</p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => logoInputRef.current?.click()}
+                  disabled={creating}
+                  className="px-3 py-1.5 rounded-full border border-border bg-background text-[11px] font-bold hover:border-accent/50 transition cursor-pointer"
+                >
+                  {logoFile ? 'Trocar imagem' : 'Escolher imagem'}
+                </button>
+                {logoFile && (
+                  <button
+                    type="button"
+                    onClick={clearLogo}
+                    disabled={creating}
+                    className="px-3 py-1.5 rounded-full border border-border bg-background text-[11px] font-bold text-red-400 hover:border-red-500/40 transition cursor-pointer flex items-center gap-1"
+                  >
+                    <X className="w-3 h-3" />
+                    Remover
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <input
+              ref={logoInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={handleLogoChange}
+              className="hidden"
+            />
+          </div>
         </div>
 
         <button

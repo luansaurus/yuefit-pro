@@ -66,6 +66,7 @@ export type UserRow = {
   phone?: string | null
   is_super_admin?: boolean
   email_confirmed?: boolean
+  status?: boolean | null
   created_at?: string | null
 }
 

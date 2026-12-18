@@ -14,7 +14,6 @@ import { getUserProfile } from '@/lib/data/users'
 import { getActiveRoutine } from '@/lib/data/routines'
 import { getCompletedSessions, getOngoingSession } from '@/lib/data/sessions'
 import { getUserGymsForSwitcher } from '@/lib/data/gymSwitcher'
-import Header from '@/components/Header'
 import UserAvatar from '@/components/UserAvatar'
 import type { WeekSessionItem } from '@/components/dashboard/WeekStrip'
 import HeroWorkoutCard from '@/components/dashboard/HeroWorkoutCard'
@@ -75,7 +74,9 @@ export default async function Dashboard({
     workouts: s.workouts || (s.custom_name ? { name: s.custom_name } : null),
   }))
 
-  const ongoingSession = await getOngoingSession(supabase, user.id)
+  const ongoingSession =
+    (await getOngoingSession(supabase, user.id)) ??
+    (partnerId ? await getOngoingSession(supabase, partnerId) : null)
   const hasOngoingWorkout = !!ongoingSession
   const targetHref = hasOngoingWorkout
     ? `/${slug}/student/workout/${ongoingSession.workout_id}`
@@ -192,8 +193,6 @@ export default async function Dashboard({
   return (
     <div className="min-h-screen pb-28 md:pb-12 bg-background relative selection:bg-accent/30 selection:text-accent overflow-hidden">
       <div className="relative z-10">
-        <Header />
-
         <main className="max-w-xl mx-auto px-5 mt-6">
           <div className="mb-5 flex items-center gap-3.5 animate-fade-in-up">
             <Link
@@ -277,31 +276,42 @@ export default async function Dashboard({
               />
             </div>
           ) : (
-            <div className="text-center py-16 px-6 rounded-[2rem] bg-surface border border-border animate-fade-in-up delay-100">
-              <div className="w-16 h-16 rounded-2xl bg-secondary/20 text-white mx-auto flex items-center justify-center mb-5">
-                <Activity className="w-8 h-8" />
-              </div>
-              <h2 className="text-xl font-heading font-bold text-text-primary mb-2">
-                Sem ficha ativa
-              </h2>
-              <p className="text-sm text-text-secondary mb-6 max-w-xs mx-auto">
-                Monte seu primeiro pacote de treinos ou registre um treino livre agora mesmo.
-              </p>
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-                <Link
-                  href={`/${slug}/student/routines/new`}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-accent text-[#030407] px-6 py-3.5 rounded-full font-black text-sm hover:brightness-110 transition-all shadow-neon"
-                >
-                  <Plus className="w-4 h-4" />
-                  Criar Ficha
-                </Link>
-                <Link
-                  href={`/${slug}/student/workout/free`}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-surface-hover border border-border text-text-primary px-6 py-3.5 rounded-full font-bold text-sm hover:border-secondary/60 transition-all"
-                >
-                  <Sparkles className="w-4 h-4 text-accent" />
-                  Treino Livre
-                </Link>
+            <div className="space-y-5">
+              {hasOngoingWorkout && (
+                <HeroWorkoutCard
+                  routineName="Treino em Andamento"
+                  workoutsCount={1}
+                  hasOngoingWorkout={true}
+                  targetHref={targetHref}
+                />
+              )}
+
+              <div className="text-center py-16 px-6 rounded-[2rem] bg-surface border border-border animate-fade-in-up delay-100">
+                <div className="w-16 h-16 rounded-2xl bg-secondary/20 text-white mx-auto flex items-center justify-center mb-5">
+                  <Activity className="w-8 h-8" />
+                </div>
+                <h2 className="text-xl font-heading font-bold text-text-primary mb-2">
+                  Sem ficha ativa
+                </h2>
+                <p className="text-sm text-text-secondary mb-6 max-w-xs mx-auto">
+                  Monte seu primeiro pacote de treinos ou registre um treino livre agora mesmo.
+                </p>
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+                  <Link
+                    href={`/${slug}/student/routines/new`}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-accent text-[#030407] px-6 py-3.5 rounded-full font-black text-sm hover:brightness-110 transition-all shadow-neon"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Criar Ficha
+                  </Link>
+                  <Link
+                    href={`/${slug}/student/workout/free`}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-surface-hover border border-border text-text-primary px-6 py-3.5 rounded-full font-bold text-sm hover:border-secondary/60 transition-all"
+                  >
+                    <Sparkles className="w-4 h-4 text-accent" />
+                    Treino Livre
+                  </Link>
+                </div>
               </div>
             </div>
           )}

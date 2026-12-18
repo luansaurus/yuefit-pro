@@ -1,4 +1,4 @@
-import type { AdminContractRow } from '../AdminFinancialDashboard'
+import type { AdminContractRow } from '@/features/finance/types';
 
 export type ParsedContractBilling = {
   contractId: string
@@ -72,7 +72,7 @@ export function parseContractBilling(
 }
 
 export function buildDueDateForMonth(yearMonth: string, dueDay: number): string {
-  const [yearStr, monthStr] = yearMonth.split('-')
+  const [yearStr = '1970', monthStr = '01'] = yearMonth.split('-')
   const year = Number(yearStr)
   const month = Number(monthStr)
   const lastDayOfMonth = new Date(year, month, 0).getDate()

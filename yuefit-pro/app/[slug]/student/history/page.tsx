@@ -3,7 +3,6 @@ import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
-import Header from '@/components/Header'
 import WorkoutHistory from '@/components/WorkoutHistory'
 
 export const instant = false
@@ -21,7 +20,6 @@ export default async function HistoryPage() {
   return (
     <div className="min-h-screen pb-28 md:pb-12 bg-background relative selection:bg-accent/30 selection:text-accent overflow-hidden">
       <div className="relative z-10">
-        <Header />
 
         <main className="max-w-xl mx-auto px-5 mt-6 space-y-6">
           <div className="flex items-center gap-3.5 animate-fade-in-up">

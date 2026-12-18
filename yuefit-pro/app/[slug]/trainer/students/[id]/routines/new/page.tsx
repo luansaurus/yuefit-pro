@@ -2,6 +2,7 @@ import { redirect, notFound } from 'next/navigation'
 import { connection } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getGymBySlug, getCurrentGymMembership } from '@/lib/data/gym'
+import { getAiImportAccess } from '@/lib/data/entitlements'
 import RoutineForm from '@/components/RoutineForm'
 
 export const instant = false
@@ -22,11 +23,10 @@ export default async function TrainerNewStudentRoutinePage({
   if (!permissions.isPersonal) redirect(`/${slug}/student`)
 
   const supabase = await createClient()
-  const { data: student } = await supabase
-    .from('users')
-    .select('name')
-    .eq('id', studentId)
-    .single()
+  const [{ data: student }, aiAccess] = await Promise.all([
+    supabase.from('users').select('name').eq('id', studentId).single(),
+    getAiImportAccess(gym.id, user.id),
+  ])
 
   if (!student) notFound()
 
@@ -39,6 +39,7 @@ export default async function TrainerNewStudentRoutinePage({
       studentName={student.name}
       backHref={studentUrl}
       redirectTo={studentUrl}
+      aiImportAllowed={aiAccess.allowed}
     />
   )
 }

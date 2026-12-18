@@ -1,7 +1,6 @@
 import { connection } from 'next/server'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import Header from '@/components/Header'
 import InviteCard from '@/components/InviteCard'
 import ProfileHero from '@/components/profile/ProfileHero'
 import ProfileTabs from '@/components/profile/ProfileTabs'
@@ -102,7 +101,6 @@ export default async function ProfilePage() {
   return (
     <div className="min-h-screen pb-28 md:pb-12 bg-background relative selection:bg-accent/30 selection:text-accent overflow-hidden">
       <div className="relative z-10">
-        <Header />
 
         <main className="max-w-xl mx-auto px-5 mt-6 space-y-5">
           <ProfileHero

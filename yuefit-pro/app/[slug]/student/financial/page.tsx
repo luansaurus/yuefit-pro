@@ -11,7 +11,6 @@ import {
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { getGymBySlug } from '@/lib/data/gym'
-import Header from '@/components/Header'
 
 export const instant = false
 
@@ -71,7 +70,6 @@ export default async function StudentFinancialPage({
 
   return (
     <div className="min-h-screen pb-28 md:pb-12 bg-background text-text-primary">
-      <Header />
 
       <main className="max-w-xl mx-auto px-5 mt-6 space-y-6">
         <div className="flex items-center justify-between">

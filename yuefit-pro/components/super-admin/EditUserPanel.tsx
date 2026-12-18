@@ -10,10 +10,17 @@ import {
   ShieldCheck,
   Trash2,
   UserCog,
+  UserX,
+  UserCheck,
   X,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useToast } from '@/contexts/ToastContext'
+import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal'
+import {
+  deleteSuperAdminUser,
+  setSuperAdminUserActive,
+} from '@/lib/super-admin/actions'
 import type { GymRow, MembershipRow, UserRow } from '@/components/admin/types'
 
 export default function EditUserPanel({
@@ -24,6 +31,7 @@ export default function EditUserPanel({
   onUserUpdated,
   onMembershipUpserted,
   onMembershipDeleted,
+  onUserDeleted,
 }: {
   user: UserRow
   gyms: GymRow[]
@@ -32,6 +40,7 @@ export default function EditUserPanel({
   onUserUpdated: (updated: UserRow) => void
   onMembershipUpserted: (updated: MembershipRow) => void
   onMembershipDeleted: (membershipId: string) => void
+  onUserDeleted: (userId: string) => void
 }) {
   const supabase = createClient()
   const toast = useToast()
@@ -44,6 +53,10 @@ export default function EditUserPanel({
 
   const [gymToAdd, setGymToAdd] = useState('')
   const [busyGymId, setBusyGymId] = useState<string | null>(null)
+  const [togglingActive, setTogglingActive] = useState(false)
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const isInactive = user.status === false
 
   useEffect(() => {
     setName(user.name)
@@ -172,6 +185,35 @@ export default function EditUserPanel({
 
     onMembershipDeleted(m.id)
     toast.success('Vínculo removido.')
+  }
+
+  async function handleToggleActive() {
+    setTogglingActive(true)
+    const res = await setSuperAdminUserActive(user.id, isInactive)
+    setTogglingActive(false)
+
+    if (!res.ok) {
+      toast.error(res.error)
+      return
+    }
+
+    onUserUpdated({ ...user, status: isInactive })
+    toast.success(isInactive ? 'Usuário reativado.' : 'Usuário inativado: não consegue mais entrar.')
+  }
+
+  async function handleDeleteUser() {
+    setDeleting(true)
+    const res = await deleteSuperAdminUser(user.id)
+    setDeleting(false)
+
+    if (!res.ok) {
+      toast.error(res.error)
+      return
+    }
+
+    setConfirmDeleteOpen(false)
+    onUserDeleted(user.id)
+    toast.success('Usuário excluído.')
   }
 
   return (
@@ -362,6 +404,55 @@ export default function EditUserPanel({
           })}
         </div>
       </div>
+
+      {/* Zona de risco */}
+      {!user.is_super_admin && (
+        <div className="pt-5 border-t border-border space-y-3">
+          <h3 className="text-sm font-heading font-bold text-red-400">Zona de risco</h3>
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <button
+              type="button"
+              onClick={handleToggleActive}
+              disabled={togglingActive}
+              className="flex-1 py-2.5 rounded-full border border-border bg-background text-xs font-bold flex items-center justify-center gap-2 hover:border-accent/50 transition disabled:opacity-50 cursor-pointer"
+            >
+              {togglingActive ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : isInactive ? (
+                <UserCheck className="w-4 h-4 text-accent" />
+              ) : (
+                <UserX className="w-4 h-4" />
+              )}
+              {isInactive ? 'Reativar usuário' : 'Inativar usuário'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteOpen(true)}
+              className="flex-1 py-2.5 rounded-full border border-red-500/40 bg-red-500/10 text-red-400 text-xs font-bold flex items-center justify-center gap-2 hover:bg-red-500/20 transition cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" />
+              Excluir definitivamente
+            </button>
+          </div>
+
+          <p className="text-[11px] text-text-secondary">
+            Inativar bloqueia o login e mantém todo o histórico (recomendado). Excluir apaga a conta e só funciona se o usuário não tiver dados vinculados.
+          </p>
+        </div>
+      )}
+
+      <ConfirmDeleteModal
+        isOpen={confirmDeleteOpen}
+        title="Excluir usuário"
+        itemName={user.name}
+        description="A conta será apagada definitivamente e essa ação não pode ser desfeita. Se houver contratos, cobranças ou treinos vinculados, a exclusão será recusada: nesse caso, inative o usuário."
+        confirmLabel="Excluir definitivamente"
+        isDeleting={deleting}
+        onClose={() => setConfirmDeleteOpen(false)}
+        onConfirm={handleDeleteUser}
+      />
     </section>
   )
 }

@@ -14,13 +14,18 @@ export default function CreateUserForm({
   gymId: string | null
   gymName?: string
   gyms?: { id: string; name: string; slug: string }[]
-  onCreated: (user: UserRow, membership: MembershipRow | null) => void
+  onCreated: (
+    user: UserRow,
+    membership: MembershipRow | null,
+    meta?: { inviteSent: boolean }
+  ) => void
 }) {
   const toast = useToast()
 
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [sendInvite, setSendInvite] = useState(true)
   const [selectedGymId, setSelectedGymId] = useState<string>(gyms ? '' : gymId || '')
   const [isAdmin, setIsAdmin] = useState(false)
   const [isPersonal, setIsPersonal] = useState(false)
@@ -31,6 +36,14 @@ export default function CreateUserForm({
     e.preventDefault()
     if (!email.trim()) return
 
+    const targetGymId = gyms ? selectedGymId || null : gymId
+    if (sendInvite && !targetGymId) {
+      toast.error(
+        'Para enviar o convite por e-mail, escolha a academia: é nela que a pessoa define a senha e conclui o cadastro.'
+      )
+      return
+    }
+
     setCreating(true)
     const res = await fetch('/api/super-admin/users', {
       method: 'POST',
@@ -38,8 +51,8 @@ export default function CreateUserForm({
       body: JSON.stringify({
         name: name.trim(),
         email: email.trim(),
-        password,
-        gymId: gyms ? selectedGymId || null : gymId,
+        ...(sendInvite ? { sendInviteEmail: true } : { password }),
+        gymId: targetGymId,
         isAdmin,
         isPersonal,
         isStudent,
@@ -54,7 +67,7 @@ export default function CreateUserForm({
       return
     }
 
-    onCreated(data.user, data.membership)
+    onCreated(data.user, data.membership, { inviteSent: Boolean(data.inviteSent) })
     setName('')
     setEmail('')
     setPassword('')
@@ -66,7 +79,9 @@ export default function CreateUserForm({
     toast.success(
       data.linkedExisting
         ? `Usuário "${data.user.name}" vinculado à academia!`
-        : `Usuário "${data.user.name}" criado com sucesso!`
+        : data.inviteSent
+          ? `Convite enviado para ${data.user.email}. A pessoa define a senha pelo link do e-mail.`
+          : `Usuário "${data.user.name}" criado com sucesso!`
     )
   }
 
@@ -100,16 +115,35 @@ export default function CreateUserForm({
             placeholder="E-mail"
             className="rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-accent"
           />
-          <input
-            type="password"
-            required
-            minLength={6}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Senha temporária (6+)"
-            className="rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-accent"
-          />
+          {sendInvite ? (
+            <div className="rounded-xl border border-dashed border-border bg-background/50 px-3.5 py-2.5 text-xs text-text-secondary flex items-center">
+              A pessoa recebe um e-mail e define a própria senha.
+            </div>
+          ) : (
+            <input
+              type="password"
+              required
+              minLength={6}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Senha temporária (6+)"
+              className="rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-accent"
+            />
+          )}
         </div>
+
+        <label className="flex items-start gap-2 text-xs text-text-secondary cursor-pointer">
+          <input
+            type="checkbox"
+            checked={sendInvite}
+            onChange={(e) => setSendInvite(e.target.checked)}
+            className="mt-0.5 accent-[var(--color-accent,#22d3ee)]"
+          />
+          <span>
+            <strong className="text-text-primary">Enviar convite por e-mail</strong> (recomendado).
+            Desmarque para criar já com uma senha temporária, sem e-mail.
+          </span>
+        </label>
 
         {gyms && (
           <div>

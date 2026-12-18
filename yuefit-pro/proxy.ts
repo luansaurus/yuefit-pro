@@ -48,6 +48,18 @@ export async function proxy(request: NextRequest) {
   const validUser = !authError && user ? user : null;
   const { pathname } = request.nextUrl;
 
+  // Rota global /hub (sem prefixo de slug), exigindo login
+  if (pathname === '/hub' || pathname.startsWith('/hub/')) {
+    if (!validUser) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/login';
+      const redirectResponse = NextResponse.redirect(url);
+      clearSupabaseCookies(request, redirectResponse);
+      return redirectResponse;
+    }
+    return supabaseResponse;
+  }
+
   // Rotas globais que não passam por verificação de slug
   if (
     pathname === '/' ||
