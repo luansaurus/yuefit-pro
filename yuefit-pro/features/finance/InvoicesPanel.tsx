@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   Layers,
   MessageCircle,
@@ -53,6 +54,7 @@ export default function InvoicesPanel({
   initialInvoices,
   lockedStudentId = null,
 }: InvoicesPanelProps) {
+  const router = useRouter();
   const supabase = createClient();
   const toast = useToast();
 
@@ -74,7 +76,6 @@ export default function InvoicesPanel({
   const [selectedMethod, setSelectedMethod] = useState<
     'pix' | 'credit_card' | 'debit_card' | 'cash'
   >('pix');
-  const [savingPayId, setSavingPayId] = useState<string | null>(null);
 
   const [deletingTarget, setDeletingTarget] =
     useState<InvoiceWithStudent | null>(null);
@@ -127,39 +128,47 @@ export default function InvoicesPanel({
   }, [invoices, statusFilter, monthFilter, search, isOverdue]);
 
   async function handleMarkPaid(invoiceId: string) {
-    setSavingPayId(invoiceId);
+    const previousInvoice = invoices.find((inv) => inv.id === invoiceId);
+    if (!previousInvoice) return;
+
     const paidAt = new Date().toISOString();
+    const method = selectedMethod;
 
-    const { error } = await supabase
-      .from('invoices')
-      .update({
-        status: 'paid',
-        payment_method: selectedMethod,
-        paid_at: paidAt,
-      })
-      .eq('id', invoiceId);
-
-    setSavingPayId(null);
+    // Atualização otimista: reflete na UI imediatamente
     setPayingId(null);
-
-    if (error) {
-      toast.error('Erro ao confirmar pagamento.');
-      return;
-    }
-
     setInvoices((prev) =>
       prev.map((inv) =>
         inv.id === invoiceId
           ? {
               ...inv,
               status: 'paid',
-              payment_method: selectedMethod,
+              payment_method: method,
               paid_at: paidAt,
             }
           : inv
       )
     );
+
+    const { error } = await supabase
+      .from('invoices')
+      .update({
+        status: 'paid',
+        payment_method: method,
+        paid_at: paidAt,
+      })
+      .eq('id', invoiceId);
+
+    if (error) {
+      // Rollback caso o banco recuse
+      setInvoices((prev) =>
+        prev.map((inv) => (inv.id === invoiceId ? previousInvoice : inv))
+      );
+      toast.error('Erro ao confirmar pagamento.');
+      return;
+    }
+
     toast.success('Pagamento confirmado!');
+    router.refresh();
   }
 
   async function handleConfirmDelete() {
@@ -179,6 +188,7 @@ export default function InvoicesPanel({
     setInvoices((prev) => prev.filter((inv) => inv.id !== deletingTarget.id));
     setDeletingTarget(null);
     toast.success('Cobrança removida.');
+    router.refresh();
   }
 
   const showInvoicesList = statusFilter !== 'without_invoice';
@@ -405,13 +415,10 @@ export default function InvoicesPanel({
 
                         <button
                           type="button"
-                          disabled={savingPayId === inv.id}
                           onClick={() => handleMarkPaid(inv.id)}
-                          className="px-3 py-1.5 rounded-xl bg-emerald-500 text-[#030407] font-bold text-xs cursor-pointer disabled:opacity-50"
+                          className="px-3 py-1.5 rounded-xl bg-emerald-500 text-[#030407] font-bold text-xs cursor-pointer"
                         >
-                          {savingPayId === inv.id
-                            ? 'Salvando...'
-                            : 'Salvar Baixa'}
+                          Salvar Baixa
                         </button>
 
                         <button
@@ -474,7 +481,10 @@ export default function InvoicesPanel({
         plans={plans}
         contracts={contracts}
         preselectedStudentId={preselectedStudentId}
-        onCreated={(created) => setInvoices((prev) => [created, ...prev])}
+        onCreated={(created) => {
+          setInvoices((prev) => [created, ...prev]);
+          router.refresh();
+        }}
       />
 
       {!lockedStudentId && (
@@ -485,9 +495,10 @@ export default function InvoicesPanel({
           students={students}
           contracts={contracts}
           existingInvoices={invoices}
-          onCreatedBatch={(batch) =>
-            setInvoices((prev) => [...batch, ...prev])
-          }
+          onCreatedBatch={(batch) => {
+            setInvoices((prev) => [...batch, ...prev]);
+            router.refresh();
+          }}
         />
       )}
 
