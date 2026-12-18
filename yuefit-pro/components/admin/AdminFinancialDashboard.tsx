@@ -21,7 +21,6 @@ import {
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useToast } from '@/contexts/ToastContext'
-import Header from '@/components/Header'
 import type { BillingPlanRow } from './types'
 import NewInvoiceModal from './financial/NewInvoiceModal'
 import NewContractModal from './financial/NewContractModal'
@@ -466,7 +465,7 @@ export default function AdminFinancialDashboard({
 
   return (
     <div className="min-h-screen pb-28 md:pb-12 bg-background text-text-primary">
-      <Header />
+     
 
       <main className="max-w-4xl mx-auto px-5 pt-6 space-y-6">
         {/* Topo */}
