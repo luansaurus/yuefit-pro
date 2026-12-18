@@ -23,7 +23,6 @@ export async function POST(request: Request) {
     isPersonal,
     isStudent,
     sendInviteEmail,
-    redirectTo,
   } = body
 
   const { data: profile } = await supabase
@@ -111,12 +110,31 @@ export async function POST(request: Request) {
     let createdUserId: string | null = null
 
     if (sendInviteEmail && !password) {
+      // O link do e-mail sempre aponta para a própria aplicação (nunca para um
+      // destino vindo do cliente) e leva o slug da academia para o onboarding.
+      const origin = new URL(request.url).origin
+      let inviteGymSlug: string | null = null
+      if (gymId) {
+        const { data: inviteGym } = await adminSupabase
+          .from('gyms')
+          .select('slug')
+          .eq('id', gymId)
+          .maybeSingle()
+        inviteGymSlug = inviteGym?.slug ?? null
+      }
+      const inviteRedirectTo = `${origin}/auth/confirm${
+        inviteGymSlug ? `?gym=${encodeURIComponent(inviteGymSlug)}` : ''
+      }`
+
       const { data: invited, error: inviteError } =
         await adminSupabase.auth.admin.inviteUserByEmail(normalizedEmail, {
-          data: { name: name.trim() },
-          ...(typeof redirectTo === 'string' && redirectTo.trim()
-            ? { redirectTo: redirectTo.trim() }
-            : {}),
+          // O slug também vai nos metadados do usuário: se o link perder o
+          // parâmetro ?gym= (lista de Redirect URLs do Supabase), o onboarding ainda abre.
+          data: {
+            name: name.trim(),
+            ...(inviteGymSlug ? { invite_gym_slug: inviteGymSlug } : {}),
+          },
+          redirectTo: inviteRedirectTo,
         })
 
       if (inviteError || !invited.user) {
@@ -156,29 +174,41 @@ export async function POST(request: Request) {
       createdUserId = created.user.id
     }
 
-    const cleanedPhone = typeof phone === 'string' && phone.trim() ? phone.trim() : null
+    const cleanedPhone =
+      typeof phone === 'string' && phone.trim() ? phone.trim() : null
 
-    await adminSupabase
+    // Garante que a linha exista em public.users antes de inserir em gym_members
+    const { data: upsertedUser, error: profileError } = await adminSupabase
       .from('users')
-      .update({
-        name: name.trim(),
-        email: normalizedEmail,
-        ...(cleanedPhone ? { phone: cleanedPhone } : {}),
-      })
-      .eq('id', createdUserId)
+      .upsert(
+        {
+          id: createdUserId,
+          name: name.trim(),
+          email: normalizedEmail,
+          ...(cleanedPhone ? { phone: cleanedPhone } : {}),
+        },
+        { onConflict: 'id' }
+      )
+      .select('id, name, email, phone, is_super_admin')
+      .single()
 
-    targetUser = {
-      id: createdUserId,
-      name: name.trim(),
-      email: normalizedEmail,
-      phone: cleanedPhone,
-      is_super_admin: false,
+    if (profileError || !upsertedUser) {
+      return NextResponse.json(
+        {
+          error: `Usuário criado no Auth, mas falhou ao salvar em public.users: ${
+            profileError?.message || 'sem retorno do banco'
+          }`,
+        },
+        { status: 500 }
+      )
     }
+
+    targetUser = upsertedUser
   }
 
   let membership = null
   if (gymId) {
-    const { data: mData } = await adminSupabase
+    const { data: mData, error: memberError } = await adminSupabase
       .from('gym_members')
       .upsert(
         {
@@ -195,6 +225,18 @@ export async function POST(request: Request) {
       .select('id, gym_id, user_id, is_admin, is_personal, is_student, status')
       .single()
 
+    if (memberError || !mData) {
+      return NextResponse.json(
+        {
+          error: `Usuário criado, mas o vínculo com a academia falhou: ${
+            memberError?.message || 'sem retorno do banco'
+          }. Vincule manualmente em Editar usuário.`,
+          user: targetUser,
+        },
+        { status: 500 }
+      )
+    }
+
     membership = mData
   }
 
@@ -202,6 +244,7 @@ export async function POST(request: Request) {
     user: targetUser,
     membership,
     linkedExisting: Boolean(existingUser),
+    inviteSent: Boolean(!existingUser && sendInviteEmail && !password),
   })
 }
 

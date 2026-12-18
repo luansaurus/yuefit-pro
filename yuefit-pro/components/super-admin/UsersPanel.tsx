@@ -167,6 +167,11 @@ export default function UsersPanel({ initialData, gyms }: UsersPanelProps) {
                         <p className="text-sm font-bold text-text-primary truncate">
                           {u.name}
                         </p>
+                        {u.status === false && (
+                          <span className="inline-flex items-center text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-red-500/15 text-red-400">
+                            Inativo
+                          </span>
+                        )}
                         {u.is_super_admin && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-accent/15 text-accent">
                             <Shield className="w-3 h-3" />
@@ -290,11 +295,11 @@ export default function UsersPanel({ initialData, gyms }: UsersPanelProps) {
         <CreateUserForm
           gymId={null}
           gyms={gyms}
-          onCreated={(newUser, newMembership) => {
+          onCreated={(newUser, newMembership, meta) => {
             setUsers((prev) =>
               prev.some((u) => u.id === newUser.id)
                 ? prev
-                : [{ ...newUser, email_confirmed: true }, ...prev]
+                : [{ ...newUser, email_confirmed: !meta?.inviteSent }, ...prev]
             );
             setTotalCount((c) => c + 1);
             if (newMembership) upsertMembershipState(newMembership);
@@ -320,11 +325,21 @@ export default function UsersPanel({ initialData, gyms }: UsersPanelProps) {
               setUsers((prev) =>
                 prev.map((u) =>
                   u.id === updated.id
-                    ? { ...updated, email_confirmed: u.email_confirmed }
+                    ? {
+                        ...updated,
+                        email_confirmed: u.email_confirmed,
+                        status: updated.status ?? u.status,
+                      }
                     : u
                 )
               )
             }
+            onUserDeleted={(deletedId) => {
+              setUsers((prev) => prev.filter((u) => u.id !== deletedId))
+              setMemberships((prev) => prev.filter((m) => m.user_id !== deletedId))
+              setTotalCount((c) => Math.max(0, c - 1))
+              setEditingUserId(null)
+            }}
             onMembershipUpserted={upsertMembershipState}
             onMembershipDeleted={(membershipId) =>
               setMemberships((prev) =>

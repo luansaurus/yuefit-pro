@@ -15,7 +15,19 @@ export default function AuthConfirmPage() {
   useEffect(() => {
     let active = true
 
-    async function resolveGymSlugAndRedirect(userId: string, preferredSlug: string | null) {
+    async function resolveGymSlugAndRedirect(userId: string, linkSlug: string | null) {
+      // O slug vem do link (?gym=) ou, se o link o perdeu, dos metadados do convite.
+      let preferredSlug = linkSlug
+      if (!preferredSlug) {
+        const {
+          data: { user: authUser },
+        } = await supabase.auth.getUser()
+        const metaSlug = authUser?.user_metadata?.invite_gym_slug
+        if (typeof metaSlug === 'string' && /^[a-z0-9-]+$/i.test(metaSlug)) {
+          preferredSlug = metaSlug
+        }
+      }
+
       if (preferredSlug) {
         router.replace(`/${preferredSlug}/onboarding?invite=1`)
         return
@@ -60,7 +72,11 @@ export default function AuthConfirmPage() {
         }
       }
 
-      router.replace('/')
+      if (active) {
+        setErrorMessage(
+          'Seu acesso foi validado, mas não encontramos a academia do seu convite. Peça ao administrador para reenviar o convite.'
+        )
+      }
     }
 
     async function processInviteLink() {

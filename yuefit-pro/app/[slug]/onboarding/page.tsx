@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation'
 import { CheckCircle2, Eye, EyeOff, KeyRound, Loader2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useToast } from '@/contexts/ToastContext'
+import LinkGoogleButton from '@/components/auth/LinkGoogleButton'
 import { formatPhoneMask } from '@/components/students/StudentInfoFields'
 
 export default function StudentOnboardingPage() {
@@ -15,6 +16,7 @@ export default function StudentOnboardingPage() {
   const toast = useToast()
 
   const [loading, setLoading] = useState(true)
+  const [step, setStep] = useState<'password' | 'google'>('password')
   const [saving, setSaving] = useState(false)
 
   const [gymId, setGymId] = useState<string | null>(null)
@@ -60,6 +62,20 @@ export default function StudentOnboardingPage() {
         return
       }
 
+      // Volta do Google (vinculação): abre direto na etapa 2, sem pedir a senha de novo
+      const query = new URLSearchParams(window.location.search)
+      const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+      if (query.get('step') === 'google') {
+        setStep('google')
+        if (
+          query.get('google') === 'error' ||
+          hash.get('error') ||
+          hash.get('error_description')
+        ) {
+          toast.error('Não foi possível vincular o Google. Você pode pular esta etapa.')
+        }
+      }
+
       setGymId(gym.id)
       setGymName(gym.name)
       setEmail(profile?.email || user.email || '')
@@ -73,7 +89,7 @@ export default function StudentOnboardingPage() {
     return () => {
       active = false
     }
-  }, [router, slug, supabase])
+  }, [router, slug, supabase, toast])
 
   async function handleFinishOnboarding(e: React.FormEvent) {
     e.preventDefault()
@@ -123,7 +139,8 @@ export default function StudentOnboardingPage() {
       }
 
       toast.success('Senha criada e cadastro concluído! Bem-vindo!')
-      router.replace(`/${slug}/student`)
+      setSaving(false)
+      setStep('google')
     } catch {
       toast.error('Erro de conexão ao salvar sua senha.')
       setSaving(false)
@@ -134,6 +151,30 @@ export default function StudentOnboardingPage() {
     return (
       <div className="min-h-screen bg-background text-text-primary flex items-center justify-center">
         <Loader2 className="w-8 h-8 text-accent animate-spin" />
+      </div>
+    )
+  }
+
+  if (step === 'google') {
+    return (
+      <div className="min-h-screen bg-background text-text-primary flex items-center justify-center p-5">
+        <div className="w-full max-w-md rounded-[2rem] bg-surface border border-border overflow-hidden">
+          <div className="bg-secondary/90 px-6 py-6">
+            <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-white/75 mb-1">
+              <KeyRound className="w-3.5 h-3.5 text-accent" />
+              Quase lá • {gymName}
+            </span>
+            <h1 className="font-display-dramatic text-2xl sm:text-3xl text-white">
+              Entrar com o Google também?
+            </h1>
+          </div>
+          <div className="p-6">
+            <LinkGoogleButton
+              slug={slug}
+              onSkip={() => router.replace(`/${slug}`)}
+            />
+          </div>
+        </div>
       </div>
     )
   }
@@ -248,7 +289,7 @@ export default function StudentOnboardingPage() {
             ) : (
               <CheckCircle2 className="w-4 h-4" />
             )}
-            Salvar senha e acessar treinos
+            Salvar senha e continuar
           </button>
         </form>
       </div>

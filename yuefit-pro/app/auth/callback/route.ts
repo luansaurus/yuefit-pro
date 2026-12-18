@@ -21,6 +21,22 @@ export async function GET(request: Request) {
 
   const supabase = await createClient()
 
+  // Erro devolvido pelo provedor (ex.: Google já vinculado a outra conta).
+  // Mantém a sessão atual e volta ao destino seguro avisando o erro.
+  const providerError =
+    requestUrl.searchParams.get('error_description') ||
+    requestUrl.searchParams.get('error')
+  if (providerError && !code && !tokenHash) {
+    const {
+      data: { user: currentUser },
+    } = await supabase.auth.getUser()
+    if (currentUser && isSafeInternalPath(nextParam)) {
+      const sep = nextParam.includes('?') ? '&' : '?'
+      return NextResponse.redirect(`${origin}${nextParam}${sep}google=error`)
+    }
+    return NextResponse.redirect(`${origin}/login`)
+  }
+
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code)
     if (error) {

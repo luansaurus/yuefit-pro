@@ -63,7 +63,7 @@ export async function searchSuperAdminUsers(params: {
 
   let usersQuery = supabase
     .from('users')
-    .select('id, name, email, phone, is_super_admin, created_at', {
+    .select('id, name, email, phone, is_super_admin, status, created_at', {
       count: 'exact',
     })
     .order('created_at', { ascending: false });
@@ -168,4 +168,88 @@ export async function getSuperAdminAccessLogs(): Promise<AccessLogItem[]> {
       gym_name: gymRel?.name ?? null,
     };
   });
+}
+
+export type UserAdminActionResult = { ok: true } | { ok: false; error: string };
+
+async function guardUserAdminAction(
+  targetUserId: string
+): Promise<
+  | { ok: true; adminClient: NonNullable<ReturnType<typeof createAdminClient>> }
+  | { ok: false; error: string }
+> {
+  const supabase = await requireSuperAdmin();
+  const {
+    data: { user: caller },
+  } = await supabase.auth.getUser();
+
+  if (!caller) return { ok: false, error: 'Não autenticado.' };
+  if (caller.id === targetUserId) {
+    return { ok: false, error: 'Você não pode alterar a sua própria conta por aqui.' };
+  }
+
+  const adminClient = createAdminClient();
+  if (!adminClient) {
+    return { ok: false, error: 'SUPABASE_SERVICE_ROLE_KEY não configurada.' };
+  }
+
+  const { data: target } = await adminClient
+    .from('users')
+    .select('id, is_super_admin')
+    .eq('id', targetUserId)
+    .maybeSingle();
+
+  if (!target) return { ok: false, error: 'Usuário não encontrado.' };
+  if (target.is_super_admin) {
+    return {
+      ok: false,
+      error: 'Remova o acesso de Super Admin deste usuário antes de inativar ou excluir.',
+    };
+  }
+
+  return { ok: true, adminClient };
+}
+
+/** Inativa (bloqueia o login) ou reativa um usuário. Não apaga nenhum dado. */
+export async function setSuperAdminUserActive(
+  userId: string,
+  active: boolean
+): Promise<UserAdminActionResult> {
+  const guard = await guardUserAdminAction(userId);
+  if (!guard.ok) return guard;
+  const { adminClient } = guard;
+
+  const { error: authError } = await adminClient.auth.admin.updateUserById(userId, {
+    ban_duration: active ? 'none' : '876000h',
+  });
+  if (authError) return { ok: false, error: authError.message };
+
+  const { error: dbError } = await adminClient
+    .from('users')
+    .update({ status: active })
+    .eq('id', userId);
+  if (dbError) return { ok: false, error: dbError.message };
+
+  return { ok: true };
+}
+
+/** Exclui definitivamente o usuário. Falha com mensagem clara se houver dados dependentes. */
+export async function deleteSuperAdminUser(
+  userId: string
+): Promise<UserAdminActionResult> {
+  const guard = await guardUserAdminAction(userId);
+  if (!guard.ok) return guard;
+  const { adminClient } = guard;
+
+  const { error } = await adminClient.auth.admin.deleteUser(userId);
+  if (error) {
+    return {
+      ok: false,
+      error:
+        'Não foi possível excluir: o usuário possui dados vinculados (contratos, cobranças, treinos). Use "Inativar" para bloquear o acesso mantendo o histórico. Detalhe: ' +
+        error.message,
+    };
+  }
+
+  return { ok: true };
 }

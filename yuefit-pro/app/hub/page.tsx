@@ -76,6 +76,24 @@ export default async function HubPage() {
     getActiveProfileCookie(),
   ]);
 
+  // Convidado que ainda não concluiu o cadastro: vai direto criar a senha na academia do convite
+  if (profiles.length === 0) {
+    const { data: pending } = await supabase
+      .from('users')
+      .select('onboarding_completed')
+      .eq('id', user.id)
+      .maybeSingle();
+    const inviteSlug = user.user_metadata?.invite_gym_slug;
+    if (
+      pending &&
+      !pending.onboarding_completed &&
+      typeof inviteSlug === 'string' &&
+      /^[a-z0-9-]+$/i.test(inviteSlug)
+    ) {
+      redirect(`/${inviteSlug}/onboarding?invite=1`);
+    }
+  }
+
   if (profiles.length === 1) {
     redirect(getHomePath(profiles[0]));
   }
