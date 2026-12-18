@@ -150,11 +150,25 @@ export const ROLE_NAV_CONFIG: Record<ProfileRole, NavEntry[]> = {
       ],
     },
   ],
-  student: NAV_ITEMS.map((item) => ({
-    label: item.label,
-    href: (slug: string) =>
-      `/${slug}/student${item.href === '/' ? '' : item.href}`,
-    icon: item.icon,
-    exact: item.exact,
-  })),
+  student: [
+    ...NAV_ITEMS.slice(0, 3).map((item) => ({
+      label: item.label,
+      href: (slug: string) =>
+        `/${slug}/student${item.href === '/' ? '' : item.href}`,
+      icon: item.icon,
+      exact: item.exact,
+    })),
+    {
+      label: 'Financeiro',
+      href: (slug) => `/${slug}/student/financial`,
+      icon: Wallet,
+      exact: false,
+    },
+    {
+      label: NAV_ITEMS[3].label,
+      href: (slug) => `/${slug}/student${NAV_ITEMS[3].href}`,
+      icon: NAV_ITEMS[3].icon,
+      exact: NAV_ITEMS[3].exact,
+    },
+  ],
 };

@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Loader2, LogOut, Plus } from 'lucide-react';
+import { Loader2, LogOut } from 'lucide-react';
 import Logo from '@/components/Logo';
 import HelpButton from '@/components/HelpButton';
 import QuickActionSheet from '@/components/navigation/QuickActionSheet';
@@ -14,7 +14,6 @@ import {
   isNavGroup,
   ROLE_NAV_CONFIG,
 } from '@/lib/navigation/roles.config';
-import { getHomePath } from '@/lib/roles/homePath';
 import type { AvailableProfile, ProfileRole } from '@/lib/roles/types';
 import NavDropdown from './NavDropdown';
 import ProfileSwitcher from './ProfileSwitcher';
@@ -45,15 +44,6 @@ export default function HeaderShell({
 
   const slug = gym?.slug ?? '';
   const navEntries = ROLE_NAV_CONFIG[role];
-  const showShortcuts = role === 'super_admin' || role === 'student';
-
-  const homeHref = getHomePath({
-    role,
-    gymId: null,
-    gymSlug: gym?.slug ?? null,
-    gymName: gym?.name ?? null,
-    gymLogoUrl: gym?.logoUrl ?? null,
-  });
 
   const handleOpenWeightModal = () => {
     setMenuOpen(false);
@@ -70,9 +60,10 @@ export default function HeaderShell({
     <>
       <header className="h-18 border-b border-border bg-background/85 backdrop-blur-xl sticky top-0 z-30 transition-colors">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-full flex justify-between items-center gap-2 sm:gap-3">
-          {/* Logo / Brand */}
+          {/* Logo / Brand -> volta para o Hub */}
           <Link
-            href={homeHref}
+            href="/hub"
+            title="Ir para o Hub"
             className="flex items-center gap-2 group shrink-0 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
           >
             {gym?.logoUrl ? (
@@ -147,27 +138,6 @@ export default function HeaderShell({
               profiles={profiles}
             />
 
-            {role === 'super_admin' && (
-        <SuperAdminQuickActions
-          isOpen={menuOpen}
-          onClose={() => setMenuOpen(false)}
-        />
-      )}
-
-      {role === 'student' && (
-        <>
-          <QuickActionSheet
-            isOpen={menuOpen}
-            onClose={() => setMenuOpen(false)}
-            onOpenWeightModal={handleOpenWeightModal}
-          />
-
-          {weightModalOpen && (
-            <WeightModal onClose={() => setWeightModalOpen(false)} />
-          )}
-        </>
-      )}
-
             <HelpButton />
 
             <button
@@ -188,7 +158,14 @@ export default function HeaderShell({
         </div>
       </header>
 
-      {showShortcuts && (
+      {role === 'super_admin' && (
+        <SuperAdminQuickActions
+          isOpen={menuOpen}
+          onClose={() => setMenuOpen(false)}
+        />
+      )}
+
+      {role === 'student' && (
         <>
           <QuickActionSheet
             isOpen={menuOpen}
