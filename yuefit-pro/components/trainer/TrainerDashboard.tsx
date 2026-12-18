@@ -29,7 +29,6 @@ import {
 import { createClient } from '@/lib/supabase/client'
 import { useToast } from '@/contexts/ToastContext'
 import UserAvatar from '@/components/UserAvatar'
-import Header from '../Header'
 import StudentIntakeModal from '@/components/students/StudentIntakeModal'
 import TrainerSchedulePlansModal from '@/components/students/TrainerSchedulePlansModal'
 import EditStudentModal from '@/components/students/EditStudentModal'
@@ -329,7 +328,6 @@ export default function TrainerDashboard({
 
   return (
     <div className="min-h-screen pb-16 bg-background text-text-primary">
-      <Header />
       <main className="max-w-2xl mx-auto px-5 pt-6 space-y-5">
         {/* Hero Card */}
         <section className="rounded-[2rem] bg-surface border border-border overflow-hidden animate-fade-in-up">

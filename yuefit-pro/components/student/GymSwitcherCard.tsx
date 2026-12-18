@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   ArrowLeftRight,
@@ -20,6 +20,7 @@ import {
   switchStudentGym,
   type StudentGymOption,
 } from '@/lib/data/gymSwitcher'
+import { switchProfile } from '@/lib/roles/actions'
 import type { GymBusinessInfo } from '@/components/admin/types'
 import { useToast } from '@/contexts/ToastContext'
 
@@ -44,6 +45,7 @@ export default function GymSwitcherCard({
 
   const [modalOpen, setModalOpen] = useState(false)
   const [switchingId, setSwitchingId] = useState<string | null>(null)
+  const [isPendingCookie, startCookieTransition] = useTransition()
 
   const allGyms: StudentGymOption[] =
     gyms.length > 0
@@ -73,7 +75,7 @@ export default function GymSwitcherCard({
   }
 
   const handleSelectGym = async (gym: StudentGymOption) => {
-    if (gym.slug === currentSlug || switchingId) return
+    if (gym.slug === currentSlug || switchingId || isPendingCookie) return
     setSwitchingId(gym.id)
 
     const { error } = await switchStudentGym(supabase, userId, gym.id)
@@ -84,10 +86,15 @@ export default function GymSwitcherCard({
     }
 
     toast.success(`Trocado para ${gym.name}`)
-    setSwitchingId(null)
     setModalOpen(false)
-    router.replace(`/${gym.slug}/student`)
-    router.refresh()
+
+    startCookieTransition(() => {
+      void switchProfile('student', gym.slug).catch(() => {
+        setSwitchingId(null)
+        router.replace(`/${gym.slug}/student`)
+        router.refresh()
+      })
+    })
   }
 
   return (
@@ -136,7 +143,6 @@ export default function GymSwitcherCard({
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-xs p-0 sm:p-4">
           <div className="w-full max-w-lg rounded-t-[2rem] sm:rounded-[2rem] bg-surface border border-border overflow-hidden max-h-[88vh] flex flex-col">
-            {/* Topo */}
             <div className="px-5 py-4 border-b border-border flex items-center justify-between bg-background/50">
               <div>
                 <h2 className="text-base font-heading font-bold text-text-primary">
@@ -156,9 +162,7 @@ export default function GymSwitcherCard({
               </button>
             </div>
 
-            {/* Corpo */}
             <div className="p-5 space-y-5 overflow-y-auto flex-1">
-              {/* Lista de academias */}
               <div className="space-y-2">
                 <span className="block text-[11px] font-bold uppercase tracking-wider text-text-secondary">
                   Academias vinculadas ({allGyms.length})
@@ -167,7 +171,9 @@ export default function GymSwitcherCard({
                 {allGyms.map((gym) => {
                   const isSelected = gym.slug === inspectedGym?.slug
                   const isActiveHere = gym.slug === currentSlug
-                  const isLoadingThis = switchingId === gym.id
+                  const isLoadingThis =
+                    switchingId === gym.id ||
+                    (isPendingCookie && switchingId === gym.id)
 
                   return (
                     <div
@@ -199,10 +205,10 @@ export default function GymSwitcherCard({
                         {!isActiveHere && (
                           <button
                             type="button"
-                            disabled={!!switchingId}
+                            disabled={!!switchingId || isPendingCookie}
                             onClick={(e) => {
                               e.stopPropagation()
-                              handleSelectGym(gym)
+                              void handleSelectGym(gym)
                             }}
                             className="px-3.5 py-1.5 rounded-full text-xs font-bold bg-accent text-[#030407] hover:brightness-110 disabled:opacity-60 flex items-center gap-1.5 cursor-pointer"
                           >
@@ -221,7 +227,6 @@ export default function GymSwitcherCard({
                 })}
               </div>
 
-              {/* Detalhes da unidade selecionada */}
               {inspectedGym && (
                 <div className="rounded-2xl bg-background/60 border border-border p-4 space-y-4">
                   <div className="border-b border-border pb-2.5 flex items-center justify-between gap-2">
@@ -235,7 +240,6 @@ export default function GymSwitcherCard({
                     )}
                   </div>
 
-                  {/* Horários */}
                   <div className="space-y-1">
                     <div className="flex items-center gap-1.5 text-xs font-bold text-text-primary">
                       <Clock className="w-3.5 h-3.5 text-accent shrink-0" />
@@ -246,7 +250,6 @@ export default function GymSwitcherCard({
                     </p>
                   </div>
 
-                  {/* Endereço e telefone */}
                   {(details.address || details.phone) && (
                     <div className="space-y-1.5 pl-5 text-xs text-text-secondary">
                       {details.address && (
@@ -264,7 +267,6 @@ export default function GymSwitcherCard({
                     </div>
                   )}
 
-                  {/* Aparelhos */}
                   <div className="space-y-2">
                     <div className="flex items-center gap-1.5 text-xs font-bold text-text-primary">
                       <Dumbbell className="w-3.5 h-3.5 text-accent shrink-0" />
@@ -289,7 +291,6 @@ export default function GymSwitcherCard({
                     )}
                   </div>
 
-                  {/* Observações */}
                   {details.notes && (
                     <div className="space-y-1 pt-1 border-t border-border/70">
                       <div className="flex items-center gap-1.5 text-xs font-bold text-text-primary">

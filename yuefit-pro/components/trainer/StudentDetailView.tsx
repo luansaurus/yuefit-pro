@@ -32,7 +32,6 @@ import AddAssessmentButton, { type AssessmentRow } from './AddAssessmentButton'
 import StudentFinancialTab, { type InvoiceRow } from './StudentFinancialTab'
 import StudentContractsSection, { type ContractRow } from './StudentContractsSection'
 import ReplicateRoutineModal from './ReplicateRoutineModal'
-import Header from '../Header'
 
 type StudentInfo = {
   id: string
@@ -196,7 +195,6 @@ export default function StudentDetailView({
 
   return (
     <div className="min-h-screen pb-28 md:pb-12 bg-background text-text-primary">
-      <Header />
       <main className="max-w-2xl mx-auto px-5 pt-6 space-y-5">
         {/* Topo */}
         <div className="flex items-center justify-between">

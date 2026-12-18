@@ -14,7 +14,6 @@ import { getUserProfile } from '@/lib/data/users'
 import { getActiveRoutine } from '@/lib/data/routines'
 import { getCompletedSessions, getOngoingSession } from '@/lib/data/sessions'
 import { getUserGymsForSwitcher } from '@/lib/data/gymSwitcher'
-import Header from '@/components/Header'
 import UserAvatar from '@/components/UserAvatar'
 import type { WeekSessionItem } from '@/components/dashboard/WeekStrip'
 import HeroWorkoutCard from '@/components/dashboard/HeroWorkoutCard'
@@ -192,7 +191,6 @@ export default async function Dashboard({
   return (
     <div className="min-h-screen pb-28 md:pb-12 bg-background relative selection:bg-accent/30 selection:text-accent overflow-hidden">
       <div className="relative z-10">
-        <Header />
 
         <main className="max-w-xl mx-auto px-5 mt-6">
           <div className="mb-5 flex items-center gap-3.5 animate-fade-in-up">

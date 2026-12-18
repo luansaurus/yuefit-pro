@@ -4,7 +4,6 @@ import Link from 'next/link'
 import { FolderOpen, Plus } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { getUserProfile } from '@/lib/data/users'
-import Header from '@/components/Header'
 import RoutineCard, { type RoutineCardItem } from '@/components/routine/RoutineCard'
 
 export const instant = false
@@ -57,7 +56,6 @@ export default async function RoutinesManagementPage() {
   return (
     <div className="min-h-screen pb-28 md:pb-12 bg-background relative selection:bg-accent/30 selection:text-accent overflow-hidden">
       <div className="relative z-10">
-        <Header />
 
         <main className="max-w-xl mx-auto px-5 mt-6 space-y-6">
           <div className="flex items-end justify-between gap-4 animate-fade-in-up">
