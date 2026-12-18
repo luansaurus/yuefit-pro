@@ -525,6 +525,7 @@ export type Database = {
       }
       student_contracts: {
         Row: {
+          billing_plan_id: string | null
           content: string
           content_hash: string | null
           created_at: string
@@ -540,6 +541,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          billing_plan_id?: string | null
           content: string
           content_hash?: string | null
           created_at?: string
@@ -554,6 +556,7 @@ export type Database = {
           trainer_id?: string | null
         }
         Update: {
+          billing_plan_id?: string | null
           content?: string
           content_hash?: string | null
           created_at?: string
@@ -568,6 +571,13 @@ export type Database = {
           trainer_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "student_contracts_billing_plan_id_fkey"
+            columns: ["billing_plan_id"]
+            isOneToOne: false
+            referencedRelation: "billing_plans"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "student_contracts_gym_id_fkey"
             columns: ["gym_id"]
