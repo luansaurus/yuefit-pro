@@ -1,14 +1,19 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Dumbbell, Plus, Search } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useToast } from '@/contexts/ToastContext';
 import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
 import StudentIntakeModal from '@/components/students/StudentIntakeModal';
 import EditStudentModal from '@/components/students/EditStudentModal';
+import ClaimStudentModal from '@/components/students/ClaimStudentModal';
 import type { GymPlanRow } from '@/components/students/GymPlanSelector';
 import type { TrainerBillingPlanRow } from '@/components/students/TrainerPlanScheduleSelector';
+import {
+  DEFAULT_TRAINER_TIME_SLOTS,
+  getTrainerAvailabilitySummary,
+} from '@/lib/data/trainerAvailability';
 import StudentCard from './StudentCard';
 import type { TrainerStudentItem } from './types';
 
@@ -44,15 +49,38 @@ export default function StudentsPanel({
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [editingStudent, setEditingStudent] =
     useState<TrainerStudentItem | null>(null);
+  const [claimingStudent, setClaimingStudent] =
+    useState<TrainerStudentItem | null>(null);
   const [deletingStudent, setDeletingStudent] =
     useState<TrainerStudentItem | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [busyStudentId, setBusyStudentId] = useState<string | null>(null);
 
+  const [configuredSlots, setConfiguredSlots] = useState<string[]>(
+    DEFAULT_TRAINER_TIME_SLOTS
+  );
+  const [occupiedSlots, setOccupiedSlots] = useState<string[]>([]);
+
   const myStudents = students.filter((s) => s.trainerId === currentTrainerId);
   const availableStudents = students.filter(
     (s) => s.trainerId === null && s.userId !== currentTrainerId
   );
+
+  async function refreshOccupiedSlots() {
+    const summary = await getTrainerAvailabilitySummary(supabase, {
+      gymId,
+      trainerId: currentTrainerId,
+      configuredSlots,
+      configuredDays: ['seg', 'ter', 'qua', 'qui', 'sex'],
+    });
+    setConfiguredSlots(summary.configuredSlots);
+    setOccupiedSlots(Object.keys(summary.occupiedBySlot));
+  }
+
+  useEffect(() => {
+    refreshOccupiedSlots();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gymId, currentTrainerId, students.length]);
 
   const listToRender = (
     subTab === 'my_students' ? myStudents : availableStudents
@@ -101,7 +129,10 @@ export default function StudentsPanel({
     setDeletingBusy(true);
     const ok = await applyTrainerClaim(deletingStudent.userId, false);
     setDeletingBusy(false);
-    if (ok) setDeletingStudent(null);
+    if (ok) {
+      setDeletingStudent(null);
+      refreshOccupiedSlots();
+    }
   }
 
   return (
@@ -190,7 +221,7 @@ export default function StudentsPanel({
                 }
                 onEdit={() => setEditingStudent(student)}
                 onDelete={() => setDeletingStudent(student)}
-                onClaim={() => applyTrainerClaim(student.userId, true)}
+                onClaim={() => setClaimingStudent(student)}
               />
             ))}
           </div>
@@ -207,11 +238,14 @@ export default function StudentsPanel({
         availableStudents={availableStudents}
         gymPlans={gymPlans}
         trainerPlans={trainerPlans}
+        configuredTrainerSlots={configuredSlots}
+        occupiedTrainerSlots={occupiedSlots}
         showTrainerSection={true}
         onClaimExisting={(studentId) => applyTrainerClaim(studentId, true)}
         onStudentCreated={(created) => {
           setStudents((prev) => [created, ...prev]);
           setSubTab('my_students');
+          refreshOccupiedSlots();
         }}
       />
 
@@ -223,12 +257,31 @@ export default function StudentsPanel({
         isCurrentlyMine={editingStudent?.trainerId === currentTrainerId}
         gymPlans={gymPlans}
         trainerPlans={trainerPlans}
+        configuredTrainerSlots={configuredSlots}
+        occupiedTrainerSlots={occupiedSlots}
         onToggleClaim={(studentId, claim) => applyTrainerClaim(studentId, claim)}
-        onSaved={(updated) =>
+        onSaved={(updated) => {
           setStudents((prev) =>
             prev.map((s) => (s.userId === updated.userId ? updated : s))
-          )
-        }
+          );
+          refreshOccupiedSlots();
+        }}
+      />
+
+      <ClaimStudentModal
+        student={claimingStudent}
+        onClose={() => setClaimingStudent(null)}
+        gymId={gymId}
+        trainerId={currentTrainerId}
+        trainerPlans={trainerPlans}
+        configuredTrainerSlots={configuredSlots}
+        occupiedTrainerSlots={occupiedSlots}
+        onClaimed={(updated) => {
+          setStudents((prev) =>
+            prev.map((s) => (s.userId === updated.userId ? updated : s))
+          );
+          refreshOccupiedSlots();
+        }}
       />
 
       <ConfirmDeleteModal

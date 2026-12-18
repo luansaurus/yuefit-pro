@@ -7,11 +7,7 @@ import { useToast } from '@/contexts/ToastContext'
 import type { TrainerStudentItem } from '@/components/trainer/TrainerDashboard'
 import type { TablesUpdate } from '@/lib/supabase/database.types'
 import { formatPhoneMask } from './StudentInfoFields'
-import GymPlanSelector, {
-  clampDueDay,
-  type GymPlanRow,
-  type GymPlanSelection,
-} from './GymPlanSelector'
+import { clampDueDay, type GymPlanRow } from './GymPlanSelector'
 import TrainerPlanScheduleSelector, {
   type TrainerBillingPlanRow,
   type TrainerPlanScheduleSelection,
@@ -25,28 +21,13 @@ function isValidUuid(value: string): boolean {
   return UUID_REGEX.test(value.trim())
 }
 
-function computeNextDueDateForDay(dueDay: number, billingCycleDays = 30): string {
-  const safeDay = clampDueDay(dueDay)
-  const now = new Date()
-  const baseDate =
-    billingCycleDays && billingCycleDays > 31
-      ? new Date(now.getFullYear(), now.getMonth(), now.getDate() + billingCycleDays)
-      : new Date(now.getFullYear(), now.getMonth() + 1, safeDay)
-
-  if (billingCycleDays && billingCycleDays > 31) {
-    baseDate.setDate(safeDay)
-  }
-
-  return baseDate.toISOString().slice(0, 10)
-}
-
 type EditStudentModalProps = {
   student: TrainerStudentItem | null
   onClose: () => void
   gymId: string
   currentTrainerId: string
   isCurrentlyMine: boolean
-  gymPlans: GymPlanRow[]
+  gymPlans?: GymPlanRow[]
   trainerPlans: TrainerBillingPlanRow[]
   configuredTrainerSlots?: string[]
   occupiedTrainerSlots?: string[]
@@ -60,7 +41,6 @@ export default function EditStudentModal({
   gymId,
   currentTrainerId,
   isCurrentlyMine,
-  gymPlans,
   trainerPlans,
   configuredTrainerSlots = DEFAULT_TRAINER_TIME_SLOTS,
   occupiedTrainerSlots = [],
@@ -79,11 +59,6 @@ export default function EditStudentModal({
   const [notes, setNotes] = useState('')
   const [claimToMe, setClaimToMe] = useState(isCurrentlyMine)
 
-  const [gymPlan, setGymPlan] = useState<GymPlanSelection>({
-    planId: '',
-    dueDay: 10,
-  })
-
   const [trainerPlan, setTrainerPlan] = useState<TrainerPlanScheduleSelection>({
     planId: '',
     dueDay: 10,
@@ -101,7 +76,6 @@ export default function EditStudentModal({
     setClaimToMe(student.trainerId === currentTrainerId)
     setGoal('Hipertrofia')
     setNotes('')
-    setGymPlan({ planId: '', dueDay: 10 })
     setTrainerPlan({
       planId: '',
       dueDay: 10,
@@ -114,35 +88,25 @@ export default function EditStudentModal({
       if (!student) return
       setLoadingDetails(true)
 
-      const [{ data: memberRow }, { data: subRow }, { data: trainerSubRow }] =
-        await Promise.all([
-          supabase
-            .from('gym_members')
-            .select(
-              'goal, notes, gym_plan_id, trainer_plan_id, schedule_days, schedule_time' as string
-            )
-            .eq('gym_id', gymId)
-            .eq('user_id', student.userId)
-            .maybeSingle(),
-          supabase
-            .from('subscriptions')
-            .select('plan_id, next_due_date')
-            .eq('gym_id', gymId)
-            .eq('student_id', student.userId)
-            .eq('status', 'active')
-            .order('created_at', { ascending: false })
-            .limit(1)
-            .maybeSingle(),
-          supabase
-            .from('student_subscriptions')
-            .select('plan_id, due_day')
-            .eq('gym_id', gymId)
-            .eq('student_id', student.userId)
-            .eq('status', 'active')
-            .order('created_at', { ascending: false })
-            .limit(1)
-            .maybeSingle(),
-        ])
+      const [{ data: memberRow }, { data: trainerSubRow }] = await Promise.all([
+        supabase
+          .from('gym_members')
+          .select(
+            'goal, notes, trainer_plan_id, schedule_days, schedule_time' as string
+          )
+          .eq('gym_id', gymId)
+          .eq('user_id', student.userId)
+          .maybeSingle(),
+        supabase
+          .from('student_subscriptions')
+          .select('plan_id, due_day')
+          .eq('gym_id', gymId)
+          .eq('student_id', student.userId)
+          .eq('status', 'active')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+      ])
 
       if (!active) return
 
@@ -151,24 +115,6 @@ export default function EditStudentModal({
       if (m) {
         if (typeof m.goal === 'string' && m.goal.trim()) setGoal(m.goal)
         if (typeof m.notes === 'string') setNotes(m.notes)
-
-        const resolvedGymPlanId =
-          (typeof m.gym_plan_id === 'string' && m.gym_plan_id) ||
-          subRow?.plan_id ||
-          ''
-
-        let resolvedGymDueDay = 10
-        if (subRow?.next_due_date) {
-          const dayFromDate = Number(subRow.next_due_date.slice(8, 10))
-          if (!Number.isNaN(dayFromDate) && dayFromDate >= 1) {
-            resolvedGymDueDay = clampDueDay(dayFromDate)
-          }
-        }
-
-        setGymPlan({
-          planId: resolvedGymPlanId,
-          dueDay: resolvedGymDueDay,
-        })
 
         const resolvedTrainerPlanId =
           (typeof m.trainer_plan_id === 'string' && m.trainer_plan_id) ||
@@ -253,9 +199,6 @@ export default function EditStudentModal({
 
       const finalScheduleTime =
         trainerPlan.customSlot.trim() || trainerPlan.slot || null
-      const chosenGymPlan =
-        gymPlans.find((p) => p.id === gymPlan.planId && isValidUuid(p.id)) ||
-        null
       const chosenTrainerPlan =
         trainerPlans.find(
           (p) => p.id === trainerPlan.planId && isValidUuid(p.id)
@@ -264,14 +207,12 @@ export default function EditStudentModal({
       const memberPayload: TablesUpdate<'gym_members'> & {
         goal?: string | null
         notes?: string | null
-        gym_plan_id?: string | null
         trainer_plan_id?: string | null
         schedule_days?: string[] | null
         schedule_time?: string | null
       } = {
         goal: goal.trim() || null,
         notes: notes.trim() || null,
-        gym_plan_id: chosenGymPlan?.id || null,
         trainer_plan_id: chosenTrainerPlan?.id || null,
         schedule_days: trainerPlan.days.length > 0 ? trainerPlan.days : null,
         schedule_time: finalScheduleTime,
@@ -290,45 +231,7 @@ export default function EditStudentModal({
       }
 
       const todayStr = new Date().toISOString().slice(0, 10)
-      const safeGymDueDay = clampDueDay(gymPlan.dueDay)
       const safeTrainerDueDay = clampDueDay(trainerPlan.dueDay)
-
-      // Sincroniza plano da academia em subscriptions
-      if (chosenGymPlan) {
-        const nextDue = computeNextDueDateForDay(
-          safeGymDueDay,
-          chosenGymPlan.billing_cycle_days || 30
-        )
-
-        const { data: existingSub } = await supabase
-          .from('subscriptions')
-          .select('id')
-          .eq('gym_id', gymId)
-          .eq('student_id', student.userId)
-          .eq('status', 'active')
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle()
-
-        if (existingSub?.id) {
-          await supabase
-            .from('subscriptions')
-            .update({
-              plan_id: chosenGymPlan.id,
-              next_due_date: nextDue,
-            })
-            .eq('id', existingSub.id)
-        } else {
-          await supabase.from('subscriptions').insert({
-            gym_id: gymId,
-            plan_id: chosenGymPlan.id,
-            student_id: student.userId,
-            start_date: todayStr,
-            next_due_date: nextDue,
-            status: 'active',
-          })
-        }
-      }
 
       // Sincroniza plano do personal em student_subscriptions
       if (chosenTrainerPlan) {
@@ -375,7 +278,7 @@ export default function EditStudentModal({
         trainerId: nextTrainerId,
       })
 
-      toast.success('Aluno, planos e horários atualizados!')
+      toast.success('Aluno, plano e horários atualizados!')
       setSaving(false)
       onClose()
     } catch {
@@ -415,7 +318,7 @@ export default function EditStudentModal({
         {loadingDetails ? (
           <div className="p-10 flex items-center justify-center gap-2 text-xs text-text-secondary">
             <Loader2 className="w-4 h-4 animate-spin text-accent" />
-            Carregando planos e horários do aluno...
+            Carregando plano e horários do aluno...
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="p-5 overflow-y-auto flex-1 space-y-4">
@@ -486,12 +389,6 @@ export default function EditStudentModal({
                 <span>Manter este aluno vinculado à minha carteira</span>
               </label>
             </div>
-
-            <GymPlanSelector
-              plans={gymPlans}
-              value={gymPlan}
-              onChange={setGymPlan}
-            />
 
             <TrainerPlanScheduleSelector
               plans={trainerPlans}
