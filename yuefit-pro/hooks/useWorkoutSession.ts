@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import {
@@ -62,6 +62,8 @@ export function useWorkoutSession(
   const supabase = createClient()
   const toast = useToast()
 
+  const isLocalActionRef = useRef(false)
+
   const [loading, setLoading] = useState(true)
   const [starting, setStarting] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -103,6 +105,7 @@ export function useWorkoutSession(
       setSavingExercise({})
       setUnlockedReps({})
       setUnlockedSets({})
+      isLocalActionRef.current = false
 
       const {
         data: { user },
@@ -187,6 +190,104 @@ export function useWorkoutSession(
     }
   }, [workoutId, targetUserId, supabase])
 
+  // Realtime: sincroniza séries e estado da sessão entre Personal e Aluno / Dupla
+  useEffect(() => {
+    if (!sessionId) return
+
+    const channel = supabase
+      .channel(`workout-session-${sessionId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'workout_logs',
+          filter: `session_id=eq.${sessionId}`,
+        },
+        (payload) => {
+          const row = payload.new as Partial<LogRow> | null
+          if (!row?.exercise_id || typeof row.set_number !== 'number') return
+
+          const exId = row.exercise_id
+          const setIndex = row.set_number - 1
+          const isPartner = Boolean(row.is_partner)
+
+          setLogs((prev) => {
+            const exerciseLogs = { ...(prev[exId] || {}) }
+            const currentSet = { ...(exerciseLogs[setIndex] || {}) }
+
+            if (isPartner) {
+              currentSet.partnerWeight = String(row.weight ?? '')
+              currentSet.partnerReps = String(row.reps ?? '')
+            } else {
+              currentSet.weight = String(row.weight ?? '')
+              currentSet.reps = String(row.reps ?? '')
+            }
+
+            return {
+              ...prev,
+              [exId]: {
+                ...exerciseLogs,
+                [setIndex]: currentSet,
+              },
+            }
+          })
+
+          if (row.id) {
+            const logIdKey = isPartner ? 'partner' : 'personal'
+            setLogIds((prev) => ({
+              ...prev,
+              [exId]: {
+                ...(prev[exId] || {}),
+                [setIndex]: {
+                  ...(prev[exId]?.[setIndex] || {}),
+                  [logIdKey]: row.id,
+                },
+              },
+            }))
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'workout_sessions',
+          filter: `id=eq.${sessionId}`,
+        },
+        (payload) => {
+          const updated = payload.new as { completed_at?: string | null } | null
+          if (updated?.completed_at && !isLocalActionRef.current) {
+            toast.success('Treino finalizado em outro dispositivo!')
+            router.replace(redirectTo)
+            router.refresh()
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'DELETE',
+          schema: 'public',
+          table: 'workout_sessions',
+          filter: `id=eq.${sessionId}`,
+        },
+        () => {
+          if (!isLocalActionRef.current) {
+            toast.info('Treino descartado em outro dispositivo.')
+            router.replace(redirectTo)
+            router.refresh()
+          }
+        }
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [sessionId, redirectTo, router, supabase, toast])
+
   const handleStartWorkout = async () => {
     if (!workout || starting) return
     setStarting(true)
@@ -207,6 +308,24 @@ export function useWorkoutSession(
 
     const effectiveUserId = targetUserId || user.id
 
+    // Re-verifica se outro dispositivo acabou de abrir sessão para este treino
+    const { data: alreadyOpen } = await supabase
+      .from('workout_sessions')
+      .select('id')
+      .eq('user_id', effectiveUserId)
+      .eq('workout_id', workoutId)
+      .is('completed_at', null)
+      .order('started_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+
+    if (alreadyOpen?.id) {
+      setExistingSessionId(alreadyOpen.id)
+      setSessionId(alreadyOpen.id)
+      setStarting(false)
+      return
+    }
+
     const { data, error } = await supabase
       .from('workout_sessions')
       .insert({ user_id: effectiveUserId, workout_id: workoutId })
@@ -214,6 +333,7 @@ export function useWorkoutSession(
       .single()
 
     if (data && !error) {
+      setExistingSessionId(data.id)
       setSessionId(data.id)
     } else if (error) {
       toast.error('Erro ao iniciar treino: ' + error.message)
@@ -231,12 +351,15 @@ export function useWorkoutSession(
     }
 
     setCanceling(true)
+    isLocalActionRef.current = true
+
     const { error } = await supabase
       .from('workout_sessions')
       .delete()
       .eq('id', sessionId)
 
     if (error) {
+      isLocalActionRef.current = false
       console.error('Erro ao descartar treino:', error)
       toast.error('Erro ao descartar treino: ' + error.message)
       setCanceling(false)
@@ -387,7 +510,9 @@ export function useWorkoutSession(
     if (rows.length === 0) return true
     const { error } = await supabase
       .from('workout_logs')
-      .upsert(rows, { onConflict: 'id' })
+      .upsert(rows, {
+        onConflict: 'session_id,exercise_id,set_number,is_partner',
+      })
 
     if (error) {
       console.error('Erro ao salvar séries:', error)
@@ -500,6 +625,7 @@ export function useWorkoutSession(
   const handleFinishWorkout = async () => {
     if (!sessionId || !workout) return
     setSaving(true)
+    isLocalActionRef.current = true
     setSavingStatus('Salvando todas as séries...')
 
     try {
@@ -509,7 +635,10 @@ export function useWorkoutSession(
 
       const rows = buildLogRows(unsavedExerciseIds, true)
       const ok = await saveLogRows(rows)
-      if (!ok) return
+      if (!ok) {
+        isLocalActionRef.current = false
+        return
+      }
 
       setSavingStatus('Finalizando sessão de treino...')
       const updatePayload: {
@@ -532,10 +661,12 @@ export function useWorkoutSession(
         }
       }
 
+      // Finalização idempotente: só conclui se ainda não foi finalizada por outro dispositivo
       const { error: sessionError } = await supabase
         .from('workout_sessions')
         .update(updatePayload)
         .eq('id', sessionId)
+        .is('completed_at', null)
 
       if (sessionError) throw sessionError
 
@@ -543,6 +674,7 @@ export function useWorkoutSession(
       router.replace(redirectTo)
       router.refresh()
     } catch (error: any) {
+      isLocalActionRef.current = false
       toast.error('Erro ao finalizar treino: ' + error.message)
     } finally {
       setSaving(false)
