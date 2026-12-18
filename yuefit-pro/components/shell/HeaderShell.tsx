@@ -19,6 +19,7 @@ import type { AvailableProfile, ProfileRole } from '@/lib/roles/types';
 import NavDropdown from './NavDropdown';
 import ProfileSwitcher from './ProfileSwitcher';
 import MobileTabBar from './MobileTabBar';
+import SuperAdminQuickActions from '@/components/super-admin/SuperAdminQuickActions';
 
 export type HeaderGym = {
   name: string;
@@ -146,18 +147,26 @@ export default function HeaderShell({
               profiles={profiles}
             />
 
-            {showShortcuts && (
-              <button
-                type="button"
-                onClick={() => setMenuOpen((prev) => !prev)}
-                className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-accent text-[#030407] font-black text-xs shadow-neon hover:brightness-110 active:scale-95 transition-all cursor-pointer"
-                aria-expanded={menuOpen}
-                aria-label="Abrir ações rápidas"
-              >
-                <Plus className="w-3.5 h-3.5 stroke-[2.8]" />
-                Atalhos
-              </button>
-            )}
+            {role === 'super_admin' && (
+        <SuperAdminQuickActions
+          isOpen={menuOpen}
+          onClose={() => setMenuOpen(false)}
+        />
+      )}
+
+      {role === 'student' && (
+        <>
+          <QuickActionSheet
+            isOpen={menuOpen}
+            onClose={() => setMenuOpen(false)}
+            onOpenWeightModal={handleOpenWeightModal}
+          />
+
+          {weightModalOpen && (
+            <WeightModal onClose={() => setWeightModalOpen(false)} />
+          )}
+        </>
+      )}
 
             <HelpButton />
 

@@ -68,9 +68,19 @@ export const ROLE_NAV_CONFIG: Record<ProfileRole, NavEntry[]> = {
   super_admin: [
     {
       label: 'Academias e Usuários',
-      href: () => '/super-admin',
       icon: ShieldCheck,
-      match: '/super-admin',
+      children: [
+        {
+          label: 'Academias',
+          href: () => '/super-admin/academias',
+          icon: Building2,
+        },
+        {
+          label: 'Usuários',
+          href: () => '/super-admin/usuarios',
+          icon: Users,
+        },
+      ],
     },
   ],
   admin: [
