@@ -80,6 +80,8 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
     redirectTo: backHref,
   })
 
+  const effectiveDuoMode = !isTrainerTrackingStudent && isDuoMode
+
   const [expandedExercises, setExpandedExercises] = useState<Record<string, boolean>>({})
   const [showCancelModal, setShowCancelModal] = useState(false)
   const [showTimerModal, setShowTimerModal] = useState(false)
@@ -279,51 +281,53 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
                 </div>
 
                 <div className="relative z-10 space-y-4">
-                  <div
-                    onClick={() => setIsDuoMode(!isDuoMode)}
-                    className="rounded-2xl bg-background/75 border border-border p-4 flex items-center justify-between gap-4 cursor-pointer select-none hover:border-white/15 transition-colors"
-                  >
-                    <div className="flex items-center gap-3.5">
-                      <div
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors shrink-0 ${
-                          isDuoMode
-                            ? 'bg-secondary text-white'
-                            : 'bg-surface border border-border text-text-secondary'
+                  {!isTrainerTrackingStudent && (
+                    <div
+                      onClick={() => setIsDuoMode(!isDuoMode)}
+                      className="rounded-2xl bg-background/75 border border-border p-4 flex items-center justify-between gap-4 cursor-pointer select-none hover:border-white/15 transition-colors"
+                    >
+                      <div className="flex items-center gap-3.5">
+                        <div
+                          className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors shrink-0 ${
+                            isDuoMode
+                              ? 'bg-secondary text-white'
+                              : 'bg-surface border border-border text-text-secondary'
+                          }`}
+                        >
+                          <Users className={`w-5 h-5 ${isDuoMode ? 'text-accent' : ''}`} />
+                        </div>
+                        <div>
+                          <span className="font-heading font-bold text-sm text-text-primary block">
+                            Treinar em Dupla
+                          </span>
+                          <span className="text-xs text-text-secondary">
+                            Habilitar colunas de carga para o parceiro
+                          </span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setIsDuoMode(!isDuoMode)
+                        }}
+                        aria-pressed={isDuoMode}
+                        aria-label="Alternar modo dupla"
+                        className={`w-12 h-7 rounded-full p-1 transition-colors duration-200 shrink-0 cursor-pointer ${
+                          isDuoMode ? 'bg-accent' : 'bg-surface-hover border border-border'
                         }`}
                       >
-                        <Users className={`w-5 h-5 ${isDuoMode ? 'text-accent' : ''}`} />
-                      </div>
-                      <div>
-                        <span className="font-heading font-bold text-sm text-text-primary block">
-                          Treinar em Dupla
-                        </span>
-                        <span className="text-xs text-text-secondary">
-                          Habilitar colunas de carga para o parceiro
-                        </span>
-                      </div>
+                        <div
+                          className={`w-5 h-5 rounded-full transition-transform duration-200 shadow-sm ${
+                            isDuoMode
+                              ? 'translate-x-5 bg-[#030407]'
+                              : 'translate-x-0 bg-text-secondary'
+                          }`}
+                        />
+                      </button>
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setIsDuoMode(!isDuoMode)
-                      }}
-                      aria-pressed={isDuoMode}
-                      aria-label="Alternar modo dupla"
-                      className={`w-12 h-7 rounded-full p-1 transition-colors duration-200 shrink-0 cursor-pointer ${
-                        isDuoMode ? 'bg-accent' : 'bg-surface-hover border border-border'
-                      }`}
-                    >
-                      <div
-                        className={`w-5 h-5 rounded-full transition-transform duration-200 shadow-sm ${
-                          isDuoMode
-                            ? 'translate-x-5 bg-[#030407]'
-                            : 'translate-x-0 bg-text-secondary'
-                        }`}
-                      />
-                    </button>
-                  </div>
+                  )}
 
                   <button
                     type="button"
@@ -421,7 +425,7 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
                   isSaved={!!savedExercises[exercise.id]}
                   isSaving={!!savingExercise[exercise.id]}
                   isExpanded={!!expandedExercises[exercise.id]}
-                  isDuoMode={isDuoMode}
+                  isDuoMode={effectiveDuoMode}
                   previousLog={previousLogs[exercise.id]}
                   exerciseLogs={logs[exercise.id]}
                   unlockedReps={unlockedReps[exercise.id]}
@@ -459,20 +463,22 @@ export default function WorkoutExecution({ workoutId }: { workoutId: string }) {
                 <Timer className="w-5 h-5" />
               </button>
 
-              <button
-                type="button"
-                onClick={() => setIsDuoMode(!isDuoMode)}
-                title={isDuoMode ? 'Desativar modo dupla' : 'Ativar modo dupla'}
-                aria-label="Alternar modo dupla"
-                aria-pressed={isDuoMode}
-                className={`p-3.5 rounded-full border active:scale-95 transition-all cursor-pointer shrink-0 ${
-                  isDuoMode
-                    ? 'bg-secondary border-white/15 text-accent'
-                    : 'bg-surface border-border text-text-secondary hover:text-text-primary'
-                }`}
-              >
-                <Users className="w-5 h-5" />
-              </button>
+              {!isTrainerTrackingStudent && (
+                <button
+                  type="button"
+                  onClick={() => setIsDuoMode(!isDuoMode)}
+                  title={isDuoMode ? 'Desativar modo dupla' : 'Ativar modo dupla'}
+                  aria-label="Alternar modo dupla"
+                  aria-pressed={isDuoMode}
+                  className={`p-3.5 rounded-full border active:scale-95 transition-all cursor-pointer shrink-0 ${
+                    isDuoMode
+                      ? 'bg-secondary border-white/15 text-accent'
+                      : 'bg-surface border-border text-text-secondary hover:text-text-primary'
+                  }`}
+                >
+                  <Users className="w-5 h-5" />
+                </button>
+              )}
 
               <button
                 type="button"
