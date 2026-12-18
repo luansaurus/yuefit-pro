@@ -67,7 +67,9 @@ export default function GymsPanel({
   >(null);
 
   const [expandedGymId, setExpandedGymId] = useState<string | null>(null);
-  const [isCreateGymModalOpen, setIsCreateGymModalOpen] = useState(false);
+  const [isCreateGymModalOpen, setIsCreateGymModalOpen] = useState(
+    () => searchParams.get('action') === 'new-gym'
+  );
   const [editingGym, setEditingGym] = useState<GymRow | null>(null);
   const [busyGymId, setBusyGymId] = useState<string | null>(null);
   const [switchingSlug, setSwitchingSlug] = useState<string | null>(null);
@@ -75,7 +77,6 @@ export default function GymsPanel({
 
   useEffect(() => {
     if (searchParams.get('action') === 'new-gym') {
-      setIsCreateGymModalOpen(true);
       router.replace('/super-admin/academias', { scroll: false });
     }
   }, [searchParams, router]);

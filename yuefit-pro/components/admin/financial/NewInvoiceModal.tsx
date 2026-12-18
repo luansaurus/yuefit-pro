@@ -71,11 +71,8 @@ export default function NewInvoiceModal({
 
   const isStudentLocked = Boolean(preselectedStudentId);
 
-  function applyStudentDefaults(studentId: string) {
-    const activeContract = getActiveStudentContract(
-      contracts as Parameters<typeof getActiveStudentContract>[0],
-      studentId
-    );
+function applyStudentDefaults(studentId: string) {
+    const activeContract = getActiveStudentContract(contracts, studentId);
     const parsed = parseContractBilling(activeContract);
 
     if (parsed && (parsed.amount || parsed.dueDay)) {

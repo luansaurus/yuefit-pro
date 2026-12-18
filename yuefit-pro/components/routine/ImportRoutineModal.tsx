@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useRef, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import {
   Camera,
@@ -14,12 +14,42 @@ import {
 import { useCamera } from '@/hooks/useCamera'
 import type { WorkoutInput } from '@/types'
 
+type ParsedExercise = {
+  name: string
+  sets: string
+  reps: string
+  technique?: string
+  notes?: string
+}
+
+type ParsedWorkout = {
+  name: string
+  targetDays?: number[]
+  exercises?: ParsedExercise[]
+}
+
+type ParseRoutineResponse = {
+  routineName?: string
+  workouts?: ParsedWorkout[]
+  error?: string
+}
+
 type ImportRoutineModalProps = {
-  isOpen: boolean;
-  gymId: string;
-  onClose: () => void;
-  onImported: (routineName: string, workouts: WorkoutInput[]) => void;
-};
+  isOpen: boolean
+  gymId: string
+  onClose: () => void
+  onImported: (routineName: string, workouts: WorkoutInput[]) => void
+}
+
+const emptySubscribe = () => () => {}
+
+function useIsMounted() {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  )
+}
 
 export default function ImportRoutineModal({
   isOpen,
@@ -27,7 +57,7 @@ export default function ImportRoutineModal({
   onClose,
   onImported,
 }: ImportRoutineModalProps) {
-  const [mounted, setMounted] = useState(false)
+  const mounted = useIsMounted()
   const [importText, setImportText] = useState('')
   const [importFile, setImportFile] = useState<File | null>(null)
   const [parsing, setParsing] = useState(false)
@@ -45,10 +75,6 @@ export default function ImportRoutineModal({
     toggleFacingMode,
     capturePhoto,
   } = useCamera(isOpen)
-
-  useEffect(() => {
-    setMounted(true)
-  }, [])
 
   const handleCaptureSheetPhoto = async () => {
     const file = await capturePhoto('foto-ficha.jpg', 0.9)
@@ -82,7 +108,7 @@ export default function ImportRoutineModal({
 
     try {
       const formData = new FormData()
-      formData.append('gymId', gymId);
+      formData.append('gymId', gymId)
       if (importText.trim()) formData.append('text', importText.trim())
       if (importFile) formData.append('file', importFile)
 
@@ -92,21 +118,21 @@ export default function ImportRoutineModal({
         signal: controller.signal,
       })
 
-      const data = await res.json()
+      const data = (await res.json()) as ParseRoutineResponse
       if (!res.ok) throw new Error(data.error || 'Erro ao interpretar ficha.')
 
       if (!data.workouts || data.workouts.length === 0) {
         throw new Error('Nenhum treino foi encontrado no conteúdo enviado.')
       }
 
-      const mappedWorkouts: WorkoutInput[] = data.workouts.map((w: any) => ({
+      const mappedWorkouts: WorkoutInput[] = data.workouts.map((w) => ({
         id: 'temp-' + crypto.randomUUID(),
         name: w.name,
         targetDays: w.targetDays || [],
         isDuo: false,
         exercises:
           w.exercises && w.exercises.length > 0
-            ? w.exercises.map((ex: any) => ({
+            ? w.exercises.map((ex) => ({
                 id: crypto.randomUUID(),
                 name: ex.name,
                 sets: ex.sets,
@@ -131,9 +157,12 @@ export default function ImportRoutineModal({
       setImportFile(null)
       closeCamera()
       onClose()
-    } catch (err: any) {
-      if (err?.name === 'AbortError') return
-      setImportError(err.message || 'Erro ao ler a ficha.')
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === 'AbortError') return
+      if (err instanceof Error && err.name === 'AbortError') return
+      setImportError(
+        err instanceof Error ? err.message : 'Erro ao ler a ficha.'
+      )
     } finally {
       abortControllerRef.current = null
       setParsing(false)
@@ -174,7 +203,6 @@ export default function ImportRoutineModal({
 
         <div className="p-5 space-y-4 overflow-y-auto flex-1">
           {cameraActive ? (
-            /* CÂMERA AO VIVO PARA FOTOGRAFAR A FICHA */
             <div className="w-full aspect-[3/4] rounded-2xl relative overflow-hidden bg-black border-2 border-accent/60 shadow-xl">
               <video
                 ref={videoRef}
@@ -212,7 +240,6 @@ export default function ImportRoutineModal({
             </div>
           ) : (
             <>
-              {/* Upload de Foto ou PDF */}
               <div>
                 <label className="text-[11px] font-bold uppercase tracking-wider text-text-secondary block mb-2">
                   Foto ou PDF da Ficha
@@ -271,7 +298,6 @@ export default function ImportRoutineModal({
                 <div className="flex-1 h-px bg-border/50" />
               </div>
 
-              {/* Campo de texto */}
               <div>
                 <textarea
                   rows={5}

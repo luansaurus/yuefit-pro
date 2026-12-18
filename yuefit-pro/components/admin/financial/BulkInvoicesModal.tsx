@@ -66,11 +66,8 @@ export default function BulkInvoicesModal({
     if (!isOpen) return;
     const monthLabel = formatMonthLabel(yearMonth);
 
-    const built: BulkRow[] = students.map((student) => {
-      const activeContract = getActiveStudentContract(
-        contracts as Parameters<typeof getActiveStudentContract>[0],
-        student.id
-      );
+const built: BulkRow[] = students.map((student) => {
+      const activeContract = getActiveStudentContract(contracts, student.id);
       const parsed = parseContractBilling(activeContract);
 
       const alreadyBilled = existingInvoices.some(

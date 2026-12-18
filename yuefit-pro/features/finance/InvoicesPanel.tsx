@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Layers,
@@ -81,8 +81,12 @@ export default function InvoicesPanel({
   const [isDeleting, setIsDeleting] = useState(false);
 
   const todayISO = new Date().toISOString().split('T')[0];
-  const isOverdue = (inv: InvoiceWithStudent) =>
-    inv.status === 'pending' && inv.due_date < todayISO;
+
+  const isOverdue = useCallback(
+    (inv: InvoiceWithStudent) =>
+      inv.status === 'pending' && inv.due_date < todayISO,
+    [todayISO]
+  );
 
   const studentsWithoutInvoice = useMemo(() => {
     if (lockedStudentId) return [];
@@ -120,7 +124,7 @@ export default function InvoicesPanel({
       }
       return true;
     });
-  }, [invoices, statusFilter, monthFilter, search, todayISO]);
+  }, [invoices, statusFilter, monthFilter, search, isOverdue]);
 
   async function handleMarkPaid(invoiceId: string) {
     setSavingPayId(invoiceId);
