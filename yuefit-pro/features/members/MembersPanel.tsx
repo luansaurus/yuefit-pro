@@ -255,7 +255,7 @@ export default function MembersPanel({
         gymId={gymId}
         gymName={gymName}
         gymSlug={gymSlug}
-        trainerId=""
+        trainerId={null}
         availableStudents={availableStudentsForIntake}
         gymPlans={[]}
         trainerPlans={[]}

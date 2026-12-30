@@ -1,8 +1,14 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, Loader2, UserPlus } from 'lucide-react'
 import { useToast } from '@/contexts/ToastContext'
+import { useGymStudentAppEnabled } from '@/hooks/useGymStudentAppEnabled'
+import UserIdentityFields, {
+  validateUserIdentity,
+  type UserIdentityErrors,
+  type UserIdentityValues,
+} from '@/components/users/UserIdentityFields'
 import type { MembershipRow, UserRow } from './types'
 
 export default function CreateUserForm({
@@ -22,22 +28,52 @@ export default function CreateUserForm({
 }) {
   const toast = useToast()
 
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
+  const [identity, setIdentity] = useState<UserIdentityValues>({
+    name: '',
+    email: '',
+    phone: '',
+    gender: 'prefer_not_to_say',
+  })
+  const [errors, setErrors] = useState<UserIdentityErrors>({})
   const [password, setPassword] = useState('')
-  const [sendInvite, setSendInvite] = useState(true)
+  const [sendInvite, setSendInvite] = useState(false)
   const [selectedGymId, setSelectedGymId] = useState<string>(gyms ? '' : gymId || '')
   const [isAdmin, setIsAdmin] = useState(false)
   const [isPersonal, setIsPersonal] = useState(false)
   const [isStudent, setIsStudent] = useState(true)
   const [creating, setCreating] = useState(false)
 
+  const targetGymId = gyms ? selectedGymId || null : gymId
+  const { studentAppEnabled } = useGymStudentAppEnabled(targetGymId)
+
+  const isStudentOnly = isStudent && !isAdmin && !isPersonal
+  const canSendInvite = !isStudentOnly || studentAppEnabled
+  const effectiveSendInvite = canSendInvite && sendInvite
+  const emailRequired = !isStudentOnly || effectiveSendInvite
+  const passwordRequired = !isStudentOnly && !effectiveSendInvite
+
+  useEffect(() => {
+    if (isStudentOnly && !studentAppEnabled) {
+      setSendInvite(false)
+    }
+  }, [isStudentOnly, studentAppEnabled])
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!email.trim()) return
 
-    const targetGymId = gyms ? selectedGymId || null : gymId
-    if (sendInvite && !targetGymId) {
+    const nextErrors = validateUserIdentity(identity, {
+      emailRequired,
+      passwordRequired,
+      password,
+    })
+    setErrors(nextErrors)
+
+    if (nextErrors.name || nextErrors.email || nextErrors.password) {
+      toast.error('Revise os campos obrigatórios destacados.')
+      return
+    }
+
+    if (effectiveSendInvite && !targetGymId) {
       toast.error(
         'Para enviar o convite por e-mail, escolha a academia: é nela que a pessoa define a senha e conclui o cadastro.'
       )
@@ -49,9 +85,15 @@ export default function CreateUserForm({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        name: name.trim(),
-        email: email.trim(),
-        ...(sendInvite ? { sendInviteEmail: true } : { password }),
+        name: identity.name.trim(),
+        email: identity.email.trim() || null,
+        phone: identity.phone.trim() || null,
+        gender: identity.gender,
+        ...(effectiveSendInvite
+          ? { sendInviteEmail: true }
+          : passwordRequired
+            ? { password }
+            : { sendInviteEmail: false }),
         gymId: targetGymId,
         isAdmin,
         isPersonal,
@@ -68,9 +110,15 @@ export default function CreateUserForm({
     }
 
     onCreated(data.user, data.membership, { inviteSent: Boolean(data.inviteSent) })
-    setName('')
-    setEmail('')
+    setIdentity({
+      name: '',
+      email: '',
+      phone: '',
+      gender: 'prefer_not_to_say',
+    })
+    setErrors({})
     setPassword('')
+    setSendInvite(false)
     if (gyms) setSelectedGymId('')
     setIsAdmin(false)
     setIsPersonal(false)
@@ -97,58 +145,11 @@ export default function CreateUserForm({
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <input
-            type="text"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Nome completo"
-            className="rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-accent"
-          />
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="E-mail"
-            className="rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-accent"
-          />
-          {sendInvite ? (
-            <div className="rounded-xl border border-dashed border-border bg-background/50 px-3.5 py-2.5 text-xs text-text-secondary flex items-center">
-              A pessoa recebe um e-mail e define a própria senha.
-            </div>
-          ) : (
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Senha temporária (6+)"
-              className="rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm outline-none focus:border-accent"
-            />
-          )}
-        </div>
-
-        <label className="flex items-start gap-2 text-xs text-text-secondary cursor-pointer">
-          <input
-            type="checkbox"
-            checked={sendInvite}
-            onChange={(e) => setSendInvite(e.target.checked)}
-            className="mt-0.5 accent-[var(--color-accent,#22d3ee)]"
-          />
-          <span>
-            <strong className="text-text-primary">Enviar convite por e-mail</strong> (recomendado).
-            Desmarque para criar já com uma senha temporária, sem e-mail.
-          </span>
-        </label>
-
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         {gyms && (
           <div>
             <label className="text-[10px] font-bold uppercase tracking-wider text-text-secondary">
-              Vincular à academia (opcional)
+              Academia (opcional)
             </label>
             <select
               value={selectedGymId}
@@ -165,7 +166,24 @@ export default function CreateUserForm({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <UserIdentityFields
+          idPrefix="create-user"
+          value={identity}
+          errors={errors}
+          onChange={setIdentity}
+          onClearError={(field) =>
+            setErrors((prev) => ({ ...prev, [field]: undefined }))
+          }
+          isStudentOnly={isStudentOnly}
+          studentAppEnabled={studentAppEnabled}
+          sendInviteEmail={sendInvite}
+          onToggleSendInvite={setSendInvite}
+          password={password}
+          onPasswordChange={setPassword}
+          surfaceBg="background"
+        />
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
           <div className="flex items-center gap-2">
             <button
               type="button"

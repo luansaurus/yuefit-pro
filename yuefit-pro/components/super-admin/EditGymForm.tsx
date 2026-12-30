@@ -1,11 +1,20 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Loader2, Pencil, Power, Save, UserCheck } from 'lucide-react'
+import { Loader2, Pencil, Power, Save, Smartphone, UserCheck } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useToast } from '@/contexts/ToastContext'
 import GymLogoUpload from '@/components/admin/GymLogoUpload'
 import type { GymRow, MembershipRow, UserRow } from '@/components/admin/types'
+
+type GymWithSettings = GymRow & {
+  settings?: Record<string, unknown> | null
+}
+
+function readStudentAppEnabled(gym: GymRow): boolean {
+  const settings = (gym as GymWithSettings).settings
+  return Boolean(settings?.enable_student_app)
+}
 
 export default function EditGymForm({
   gym,
@@ -26,6 +35,9 @@ export default function EditGymForm({
   const [ownerId, setOwnerId] = useState(gym.owner_id || '')
   const [color, setColor] = useState(gym.primary_color || '#10b981')
   const [isActive, setIsActive] = useState(gym.is_active)
+  const [enableStudentApp, setEnableStudentApp] = useState(() =>
+    readStudentAppEnabled(gym)
+  )
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
@@ -34,6 +46,7 @@ export default function EditGymForm({
     setOwnerId(gym.owner_id || '')
     setColor(gym.primary_color || '#10b981')
     setIsActive(gym.is_active)
+    setEnableStudentApp(readStudentAppEnabled(gym))
   }, [gym])
 
   async function handleSubmit(e: React.FormEvent) {
@@ -41,6 +54,11 @@ export default function EditGymForm({
     if (!name.trim() || !slug.trim()) return
 
     setSaving(true)
+
+    const currentSettings = ((gym as GymWithSettings).settings || {}) as Record<
+      string,
+      unknown
+    >
 
     const { data, error } = await supabase
       .from('gyms')
@@ -50,6 +68,10 @@ export default function EditGymForm({
         owner_id: ownerId || null,
         primary_color: color,
         is_active: isActive,
+        settings: {
+          ...currentSettings,
+          enable_student_app: enableStudentApp,
+        },
       })
       .eq('id', gym.id)
       .select()
@@ -184,6 +206,24 @@ export default function EditGymForm({
             ))}
           </select>
         </div>
+
+        <label className="flex items-start gap-3 p-3.5 rounded-2xl border border-border bg-background/60 cursor-pointer hover:border-accent/40 transition">
+          <input
+            type="checkbox"
+            checked={enableStudentApp}
+            onChange={(e) => setEnableStudentApp(e.target.checked)}
+            className="mt-0.5 rounded accent-accent"
+          />
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-text-primary flex items-center gap-1.5">
+              <Smartphone className="w-3.5 h-3.5 text-accent shrink-0" />
+              Plano com Acesso ao App para Alunos
+            </p>
+            <p className="text-[11px] text-text-secondary mt-0.5 leading-relaxed">
+              Quando ativo, habilita o envio de convite por e-mail ao cadastrar alunos. Quando desativado, o e-mail é opcional e nenhum convite é enviado.
+            </p>
+          </div>
+        </label>
 
         <button
           type="submit"
