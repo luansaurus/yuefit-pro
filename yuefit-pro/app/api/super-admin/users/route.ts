@@ -2,6 +2,21 @@ import { NextResponse } from 'next/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 
+const ALLOWED_GENDERS = new Set([
+  'prefer_not_to_say',
+  'female',
+  'male',
+  'non_binary',
+  'other',
+])
+
+function normalizeGender(value: unknown): string {
+  if (typeof value === 'string' && ALLOWED_GENDERS.has(value)) {
+    return value
+  }
+  return 'prefer_not_to_say'
+}
+
 export async function POST(request: Request) {
   const supabase = await createClient()
   const {
@@ -18,6 +33,7 @@ export async function POST(request: Request) {
     email,
     password,
     phone,
+    gender,
     gymId,
     isAdmin,
     isPersonal,
@@ -64,17 +80,15 @@ export async function POST(request: Request) {
     )
   }
 
-  if (!email?.trim()) {
-    return NextResponse.json({ error: 'Informe o e-mail.' }, { status: 400 })
-  }
-
   const adminSupabase = createAdminClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     serviceRoleKey,
     { auth: { autoRefreshToken: false, persistSession: false } }
   )
 
-  const normalizedEmail = email.trim().toLowerCase()
+  const normalizedEmail =
+    typeof email === 'string' && email.trim() ? email.trim().toLowerCase() : null
+  const normalizedGender = normalizeGender(gender)
 
   // Personal que não é admin só pode cadastrar/vincular aluno
   const finalIsAdmin = callerIsOnlyPersonal ? false : Boolean(isAdmin)
@@ -84,18 +98,58 @@ export async function POST(request: Request) {
   const finalIsStudent = callerIsOnlyPersonal
     ? true
     : finalIsAdmin || finalIsPersonal || isStudent !== false
+  const isStudentOnly = finalIsStudent && !finalIsAdmin && !finalIsPersonal
   const derivedRole = finalIsAdmin
     ? 'admin'
     : finalIsPersonal
       ? 'trainer'
       : 'student'
 
-  // Verifica se o usuário já existe (suporte a múltiplas academias)
-  const { data: existingUser } = await adminSupabase
-    .from('users')
-    .select('id, name, email, phone, is_super_admin')
-    .eq('email', normalizedEmail)
-    .maybeSingle()
+  // Verifica no servidor se a academia contratou acesso ao app para alunos
+  let gymSlugForInvite: string | null = null
+  let gymAllowsStudentApp = false
+
+  if (gymId) {
+    const { data: gymRow } = await adminSupabase
+      .from('gyms')
+      .select('slug, settings')
+      .eq('id', gymId)
+      .maybeSingle()
+
+    gymSlugForInvite = gymRow?.slug ?? null
+    const settings = (gymRow?.settings || {}) as Record<string, unknown>
+    gymAllowsStudentApp = Boolean(settings.enable_student_app)
+  }
+
+  // Se for aluno e a academia não tem app habilitado, nunca envia e-mail de convite
+  const shouldSendInvite = Boolean(
+    sendInviteEmail && !password && (!isStudentOnly || gymAllowsStudentApp)
+  )
+
+  if (shouldSendInvite && !normalizedEmail) {
+    return NextResponse.json(
+      { error: 'Informe o e-mail para enviar o convite de acesso.' },
+      { status: 400 }
+    )
+  }
+
+  if (!isStudentOnly && !normalizedEmail) {
+    return NextResponse.json(
+      { error: 'Informe o e-mail para perfis de Admin ou Personal.' },
+      { status: 400 }
+    )
+  }
+
+  // Verifica se o usuário já existe (apenas quando e-mail foi informado)
+  let existingUser = null
+  if (normalizedEmail) {
+    const { data } = await adminSupabase
+      .from('users')
+      .select('id, name, email, phone, gender, is_super_admin')
+      .eq('email', normalizedEmail)
+      .maybeSingle()
+    existingUser = data
+  }
 
   let targetUser = existingUser
 
@@ -109,30 +163,18 @@ export async function POST(request: Request) {
 
     let createdUserId: string | null = null
 
-    if (sendInviteEmail && !password) {
-      // O link do e-mail sempre aponta para a própria aplicação (nunca para um
-      // destino vindo do cliente) e leva o slug da academia para o onboarding.
+    if (shouldSendInvite && normalizedEmail) {
       const origin = new URL(request.url).origin
-      let inviteGymSlug: string | null = null
-      if (gymId) {
-        const { data: inviteGym } = await adminSupabase
-          .from('gyms')
-          .select('slug')
-          .eq('id', gymId)
-          .maybeSingle()
-        inviteGymSlug = inviteGym?.slug ?? null
-      }
       const inviteRedirectTo = `${origin}/auth/confirm${
-        inviteGymSlug ? `?gym=${encodeURIComponent(inviteGymSlug)}` : ''
+        gymSlugForInvite ? `?gym=${encodeURIComponent(gymSlugForInvite)}` : ''
       }`
 
       const { data: invited, error: inviteError } =
         await adminSupabase.auth.admin.inviteUserByEmail(normalizedEmail, {
-          // O slug também vai nos metadados do usuário: se o link perder o
-          // parâmetro ?gym= (lista de Redirect URLs do Supabase), o onboarding ainda abre.
           data: {
             name: name.trim(),
-            ...(inviteGymSlug ? { invite_gym_slug: inviteGymSlug } : {}),
+            gender: normalizedGender,
+            ...(gymSlugForInvite ? { invite_gym_slug: gymSlugForInvite } : {}),
           },
           redirectTo: inviteRedirectTo,
         })
@@ -145,6 +187,32 @@ export async function POST(request: Request) {
       }
 
       createdUserId = invited.user.id
+    } else if (isStudentOnly && !password) {
+      // Cadastro de aluno sem envio de convite (com ou sem e-mail informado)
+      const authEmail =
+        normalizedEmail || `aluno+${crypto.randomUUID()}@sem-acesso.yuefit.local`
+      const internalPassword = `${crypto.randomUUID()}${crypto.randomUUID()}`
+
+      const { data: created, error: createError } =
+        await adminSupabase.auth.admin.createUser({
+          email: authEmail,
+          password: internalPassword,
+          email_confirm: false,
+          user_metadata: {
+            name: name.trim(),
+            gender: normalizedGender,
+            no_app_access: !gymAllowsStudentApp,
+          },
+        })
+
+      if (createError || !created.user) {
+        return NextResponse.json(
+          { error: createError?.message || 'Erro ao criar aluno.' },
+          { status: 400 }
+        )
+      }
+
+      createdUserId = created.user.id
     } else {
       if (!password || password.length < 6) {
         return NextResponse.json(
@@ -158,10 +226,10 @@ export async function POST(request: Request) {
 
       const { data: created, error: createError } =
         await adminSupabase.auth.admin.createUser({
-          email: normalizedEmail,
+          email: normalizedEmail!,
           password,
           email_confirm: true,
-          user_metadata: { name: name.trim() },
+          user_metadata: { name: name.trim(), gender: normalizedGender },
         })
 
       if (createError || !created.user) {
@@ -185,11 +253,12 @@ export async function POST(request: Request) {
           id: createdUserId,
           name: name.trim(),
           email: normalizedEmail,
+          gender: normalizedGender,
           ...(cleanedPhone ? { phone: cleanedPhone } : {}),
         },
         { onConflict: 'id' }
       )
-      .select('id, name, email, phone, is_super_admin')
+      .select('id, name, email, phone, gender, is_super_admin')
       .single()
 
     if (profileError || !upsertedUser) {
@@ -244,7 +313,7 @@ export async function POST(request: Request) {
     user: targetUser,
     membership,
     linkedExisting: Boolean(existingUser),
-    inviteSent: Boolean(!existingUser && sendInviteEmail && !password),
+    inviteSent: Boolean(!existingUser && shouldSendInvite),
   })
 }
 
@@ -279,7 +348,7 @@ export async function PATCH(request: Request) {
     )
   }
 
-  const { userId, name, email, phone, isSuperAdmin } = await request.json()
+  const { userId, name, email, phone, gender, isSuperAdmin } = await request.json()
 
   if (!userId || !name?.trim()) {
     return NextResponse.json({ error: 'ID e nome são obrigatórios.' }, { status: 400 })
@@ -292,10 +361,15 @@ export async function PATCH(request: Request) {
   )
 
   const normalizedEmail = email?.trim()?.toLowerCase() || null
+  const normalizedGender =
+    gender !== undefined ? normalizeGender(gender) : undefined
 
   const { error: authError } = await adminSupabase.auth.admin.updateUserById(userId, {
     ...(normalizedEmail ? { email: normalizedEmail, email_confirm: true } : {}),
-    user_metadata: { name: name.trim() },
+    user_metadata: {
+      name: name.trim(),
+      ...(normalizedGender ? { gender: normalizedGender } : {}),
+    },
   })
 
   if (authError) {
@@ -308,10 +382,11 @@ export async function PATCH(request: Request) {
       name: name.trim(),
       email: normalizedEmail,
       phone: phone?.trim() || null,
+      ...(normalizedGender ? { gender: normalizedGender } : {}),
       is_super_admin: Boolean(isSuperAdmin),
     })
     .eq('id', userId)
-    .select('id, name, email, phone, is_super_admin')
+    .select('id, name, email, phone, gender, is_super_admin')
     .single()
 
   if (dbError || !updatedUser) {

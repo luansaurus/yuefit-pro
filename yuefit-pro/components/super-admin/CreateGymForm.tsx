@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Building2, Camera, Image as ImageIcon, Loader2, Plus, UserCheck, X } from 'lucide-react'
+import { Building2, Camera, Image as ImageIcon, Loader2, Plus, Smartphone, UserCheck, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useToast } from '@/contexts/ToastContext'
 import { compressSquareLogo } from '@/lib/image/compressSquareLogo'
@@ -23,6 +23,7 @@ export default function CreateGymForm({
   const [logoFile, setLogoFile] = useState<File | null>(null)
   const logoInputRef = useRef<HTMLInputElement>(null)
   const [color, setColor] = useState('#10b981')
+  const [enableStudentApp, setEnableStudentApp] = useState(false)
   const [creating, setCreating] = useState(false)
 
   const logoPreview = useMemo(
@@ -80,6 +81,9 @@ export default function CreateGymForm({
         owner_id: ownerId,
         primary_color: color,
         is_active: true,
+        settings: {
+          enable_student_app: enableStudentApp,
+        },
       })
       .select()
       .single()
@@ -138,6 +142,7 @@ export default function CreateGymForm({
     onCreated(createdGym, mData || null)
     setName('')
     setSlug('')
+    setEnableStudentApp(false)
     clearLogo()
     toast.success(`Academia "${createdGym.name}" criada e vinculada ao responsável!`)
   }
@@ -210,6 +215,24 @@ export default function CreateGymForm({
             ))}
           </select>
         </div>
+
+        <label className="flex items-start gap-3 p-3.5 rounded-2xl border border-border bg-background/60 cursor-pointer hover:border-accent/40 transition">
+          <input
+            type="checkbox"
+            checked={enableStudentApp}
+            onChange={(e) => setEnableStudentApp(e.target.checked)}
+            className="mt-0.5 rounded accent-accent"
+          />
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-text-primary flex items-center gap-1.5">
+              <Smartphone className="w-3.5 h-3.5 text-accent shrink-0" />
+              Plano com Acesso ao App para Alunos
+            </p>
+            <p className="text-[11px] text-text-secondary mt-0.5 leading-relaxed">
+              Quando ativo, permite enviar convite de acesso por e-mail ao cadastrar alunos. Quando desativado, nenhum e-mail de confirmação é enviado.
+            </p>
+          </div>
+        </label>
 
         <div>
           <label className="text-[10px] font-bold uppercase tracking-wider text-text-secondary flex items-center gap-1">

@@ -1,11 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Loader2, UserCheck, UserPlus, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useToast } from '@/contexts/ToastContext'
+import { useGymStudentAppEnabled } from '@/hooks/useGymStudentAppEnabled'
+import { validateUserIdentity } from '@/components/users/UserIdentityFields'
 import type { TrainerStudentItem } from '@/components/trainer/TrainerDashboard'
-import type { TablesUpdate } from '@/lib/supabase/database.types'
 import StudentInfoFields, {
   type StudentInfoErrors,
   type StudentInfoValues,
@@ -55,23 +56,6 @@ function computeNextDueDateForDay(dueDay: number, billingCycleDays = 30): string
   return baseDate.toISOString().slice(0, 10)
 }
 
-function validateInfo(current: StudentInfoValues): StudentInfoErrors {
-  const nextErrors: StudentInfoErrors = {}
-  const trimmedEmail = current.email.trim()
-
-  if (!current.name.trim()) {
-    nextErrors.name = 'Nome obrigatório — ainda não preenchido.'
-  }
-
-  if (!trimmedEmail) {
-    nextErrors.email = 'E-mail obrigatório — ainda não preenchido.'
-  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-    nextErrors.email = 'Informe um e-mail válido.'
-  }
-
-  return nextErrors
-}
-
 export default function StudentIntakeModal({
   isOpen,
   onClose,
@@ -91,17 +75,21 @@ export default function StudentIntakeModal({
   const supabase = createClient()
   const toast = useToast()
 
+  const { studentAppEnabled } = useGymStudentAppEnabled(isOpen ? gymId : null)
+
   const [mode, setMode] = useState<Mode>(
     availableStudents.length > 0 ? 'existing' : 'new'
   )
   const [claimingId, setClaimingId] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<StudentInfoErrors>({})
+  const [sendInviteEmail, setSendInviteEmail] = useState(false)
 
   const [info, setInfo] = useState<StudentInfoValues>({
     name: '',
     email: '',
     phone: '',
+    gender: 'prefer_not_to_say',
     goal: 'Hipertrofia',
     notes: '',
   })
@@ -119,14 +107,24 @@ export default function StudentIntakeModal({
     customSlot: '',
   })
 
+  useEffect(() => {
+    if (!studentAppEnabled) {
+      setSendInviteEmail(false)
+    }
+  }, [studentAppEnabled])
+
   if (!isOpen) return null
+
+  const normalizedTrainerId = trainerId?.trim() ? trainerId : null
 
   function resetAllFields() {
     setFieldErrors({})
+    setSendInviteEmail(false)
     setInfo({
       name: '',
       email: '',
       phone: '',
+      gender: 'prefer_not_to_say',
       goal: 'Hipertrofia',
       notes: '',
     })
@@ -170,7 +168,10 @@ export default function StudentIntakeModal({
     e.preventDefault()
     if (submitting) return
 
-    const nextErrors = validateInfo(info)
+    const shouldSendInvite = studentAppEnabled && sendInviteEmail
+    const nextErrors = validateUserIdentity(info, {
+      emailRequired: shouldSendInvite,
+    })
     setFieldErrors(nextErrors)
 
     if (nextErrors.name || nextErrors.email) {
@@ -196,13 +197,17 @@ export default function StudentIntakeModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: info.name.trim(),
-          email: info.email.trim(),
+          email: info.email.trim() || null,
           phone: info.phone.trim() || null,
+          gender: info.gender,
           gymId,
           gymSlug,
           role: 'student',
-          trainerId,
-          sendInviteEmail: true,
+          isStudent: true,
+          isAdmin: false,
+          isPersonal: false,
+          trainerId: normalizedTrainerId,
+          sendInviteEmail: shouldSendInvite,
           redirectTo: `${window.location.origin}/auth/confirm`,
         }),
       })
@@ -224,15 +229,8 @@ export default function StudentIntakeModal({
 
       const todayStr = new Date().toISOString().slice(0, 10)
 
-      const memberPayload: TablesUpdate<'gym_members'> & {
-        goal?: string | null
-        notes?: string | null
-        gym_plan_id?: string | null
-        trainer_plan_id?: string | null
-        schedule_days?: string[] | null
-        schedule_time?: string | null
-      } = {
-        trainer_id: trainerId,
+      const memberPayload = {
+        trainer_id: normalizedTrainerId,
         goal: info.goal.trim() || null,
         notes: info.notes.trim() || null,
         gym_plan_id: chosenGymPlan?.id || null,
@@ -271,7 +269,7 @@ export default function StudentIntakeModal({
       if (showTrainerSection && chosenTrainerPlan) {
         await supabase.from('student_subscriptions').insert({
           gym_id: gymId,
-          trainer_id: trainerId,
+          trainer_id: normalizedTrainerId,
           student_id: createdUserId,
           plan_id: chosenTrainerPlan.id,
           plan_name: chosenTrainerPlan.name,
@@ -285,16 +283,18 @@ export default function StudentIntakeModal({
       onStudentCreated({
         userId: createdUserId,
         name: info.name.trim(),
-        email: info.email.trim(),
+        email: info.email.trim() || null,
         phone: info.phone.trim() || null,
         avatarUrl: null,
-        trainerId,
+        trainerId: normalizedTrainerId,
         workoutsCount: 0,
         lastWorkoutAt: null,
       })
 
       toast.success(
-        `Aluno ${info.name.trim()} cadastrado! Enviamos o e-mail para confirmar e criar a senha.`
+        data.inviteSent
+          ? `Aluno ${info.name.trim()} cadastrado! Enviamos o e-mail para confirmar e criar a senha.`
+          : `Aluno ${info.name.trim()} cadastrado com sucesso!`
       )
 
       resetAllFields()
@@ -385,6 +385,9 @@ export default function StudentIntakeModal({
                 onClearError={(field) =>
                   setFieldErrors((prev) => ({ ...prev, [field]: undefined }))
                 }
+                studentAppEnabled={studentAppEnabled}
+                sendInviteEmail={sendInviteEmail}
+                onToggleSendInvite={setSendInviteEmail}
               />
 
               <GymPlanSelector
