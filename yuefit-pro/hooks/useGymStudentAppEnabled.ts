@@ -15,6 +15,7 @@ export function useGymStudentAppEnabled(gymId: string | null | undefined) {
       return
     }
 
+    const targetGymId = gymId
     let active = true
     setLoading(true)
 
@@ -22,7 +23,7 @@ export function useGymStudentAppEnabled(gymId: string | null | undefined) {
       const { data, error } = await supabase
         .from('gyms')
         .select('settings')
-        .eq('id', gymId)
+        .eq('id', targetGymId)
         .maybeSingle()
 
       if (!active) return
